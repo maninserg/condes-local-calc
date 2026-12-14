@@ -7,7 +7,7 @@
 
 import type { CalcRegistry } from '../../core/registry';
 import { fmtNumber } from '../../core/format';
-import { logoSvg } from '../../ui/logo';
+import { logoMarkup } from '../../ui/logo';
 import { routeToHash } from '../router';
 
 /**
@@ -25,7 +25,7 @@ export function renderHome(registry: CalcRegistry): HTMLElement {
 
   const mark = document.createElement('div');
   mark.className = 'hero__mark';
-  mark.innerHTML = logoSvg({ size: 64 });
+  mark.innerHTML = logoMarkup({ size: 64 });
 
   const title = document.createElement('h1');
   title.className = 'hero__title';

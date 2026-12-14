@@ -14,7 +14,7 @@ describe('Shell', () => {
 
     expect(root.querySelector('.header')).not.toBeNull();
     expect(brand?.getAttribute('href')).toBe('#/');
-    expect(brand?.querySelector('svg.logo')).not.toBeNull();
+    expect(brand?.querySelector('img.logo')?.getAttribute('src')).toBe('./logo-variant1.png');
     expect(root.textContent).toContain('Локальные расчёты');
     expect(root.textContent).toContain('Строительное проектирование');
   });

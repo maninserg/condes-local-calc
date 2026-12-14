@@ -17,7 +17,7 @@ describe('renderHome', () => {
 
     const hero = page.querySelector('.hero');
     expect(hero).not.toBeNull();
-    expect(hero?.querySelector('.hero__mark svg.logo')).not.toBeNull();
+    expect(hero?.querySelector('.hero__mark img.logo')?.getAttribute('src')).toBe('./logo-variant1.png');
 
     const picture = hero?.querySelector<HTMLImageElement>('.hero__image');
     expect(picture?.getAttribute('src')).toBe('./hero-variant1.png');

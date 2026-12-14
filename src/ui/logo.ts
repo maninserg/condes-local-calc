@@ -1,56 +1,46 @@
 /**
- * Логотип проекта — вариант 1: монограмма Σ в строительной рамке
- * (кровля, стойки, основание). Единственный оранжевый акцент — сама Σ.
+ * Логотип проекта — иконка-плитка из макета «вариант 1»:
+ * тёмно-синий скруглённый квадрат, белый каркас с краном и оранжевая Σ.
  *
- * Логотип — SVG-строка, а не файл: так он не требует запросов, масштабируется
- * без потерь и работает офлайн, включая открытие сборки с `file://`.
+ * Картинка — PNG с прозрачными углами (114×114, вырезана из макета ×2),
+ * поэтому одинаково стоит и на тёмной шапке, и на белой панели.
  */
 
-/** Параметры отрисовки логотипа. */
+/** Путь к файлу логотипа относительно страницы. */
+const LOGO_SRC = './logo-variant1.png';
+
+/** Параметры разметки логотипа. */
 export interface LogoOptions {
-  /** Ширина и высота знака в пикселях. */
+  /** Сторона знака в пикселях. */
   readonly size?: number;
-  /** Цвет линий каркаса, по умолчанию тёмно-синий. */
-  readonly ink?: string;
-  /** Цвет акцента, по умолчанию оранжевый. */
-  readonly accent?: string;
   /** Подпись для программ чтения с экрана; пустая строка — знак декоративный. */
   readonly label?: string;
 }
 
-const DEFAULT_INK = '#16273d';
-const DEFAULT_ACCENT = '#f58220';
-
 /**
  * Возвращает разметку логотипа.
- * @param options размеры и цвета
+ * @param options размер и подпись
  */
-export function logoSvg(options: LogoOptions = {}): string {
+export function logoMarkup(options: LogoOptions = {}): string {
   const size = options.size ?? 40;
-  const ink = options.ink ?? DEFAULT_INK;
-  const accent = options.accent ?? DEFAULT_ACCENT;
   const label = options.label ?? 'Локальные расчёты';
-  const a11y =
+  const alt =
     label === ''
-      ? 'aria-hidden="true" focusable="false"'
-      : `role="img" aria-label="${escapeAttr(label)}"`;
+      ? 'alt="" aria-hidden="true" focusable="false"'
+      : `alt="${escapeAttr(label)}"`;
 
-  return `<svg class="logo" viewBox="0 0 96 96" width="${size}" height="${size}" ${a11y} xmlns="http://www.w3.org/2000/svg">
-  <g fill="none" stroke="${ink}" stroke-linecap="square" stroke-linejoin="miter">
-    <path d="M10 40L48 12l38 28" stroke-width="3"/>
-    <path d="M20 40v40M76 40v40" stroke-width="3"/>
-    <path d="M14 82h68" stroke-width="4"/>
-  </g>
-  <path d="M66 44H40l18 17-18 17h28" fill="none" stroke="${accent}" stroke-width="9" stroke-linecap="square" stroke-linejoin="miter"/>
-</svg>`;
+  return (
+    `<img class="logo" src="${LOGO_SRC}" width="${size}" height="${size}" ` +
+    `decoding="async" ${alt}>`
+  );
 }
 
 /**
- * Возвращает знак без подписи — для компактных мест (шапка, иконки).
- * @param size размер в пикселях
+ * Возвращает логотип без подписи — для компактных мест.
+ * @param size сторона знака в пикселях
  */
-export function logoSymbolSvg(size = 28): string {
-  return logoSvg({ size, label: '' });
+export function logoSymbolMarkup(size = 28): string {
+  return logoMarkup({ size, label: '' });
 }
 
 /**

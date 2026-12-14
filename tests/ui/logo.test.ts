@@ -1,44 +1,44 @@
 import { describe, expect, it } from 'vitest';
-import { logoSvg, logoSymbolSvg } from '../../src/ui/logo';
+import { logoMarkup, logoSymbolMarkup } from '../../src/ui/logo';
 
-describe('logoSvg', () => {
-  it('возвращает svg с нужным размером и подписью', () => {
-    const svg = logoSvg({ size: 64 });
-    expect(svg).toContain('viewBox="0 0 96 96"');
-    expect(svg).toContain('width="64"');
-    expect(svg).toContain('height="64"');
-    expect(svg).toContain('role="img"');
-    expect(svg).toContain('aria-label="Локальные расчёты"');
+describe('logoMarkup', () => {
+  it('вставляет картинку-иконку нужного размера', () => {
+    const markup = logoMarkup({ size: 64 });
+
+    expect(markup).toContain('class="logo"');
+    expect(markup).toContain('src="./logo-variant1.png"');
+    expect(markup).toContain('width="64"');
+    expect(markup).toContain('height="64"');
   });
 
-  it('рисует каркас тёмно-синим и Σ оранжевым', () => {
-    const svg = logoSvg();
-    expect(svg).toContain('#16273d');
-    expect(svg).toContain('#f58220');
-    expect(svg).toContain('M66 44H40l18 17-18 17h28');
+  it('по умолчанию рисует 40 px с подписью проекта', () => {
+    const markup = logoMarkup();
+    expect(markup).toContain('width="40"');
+    expect(markup).toContain('alt="Локальные расчёты"');
   });
 
-  it('по умолчанию имеет размер 40 пикселей', () => {
-    expect(logoSvg()).toContain('width="40"');
-  });
-
-  it('принимает свои цвета', () => {
-    const svg = logoSvg({ ink: '#000000', accent: '#ff0000' });
-    expect(svg).toContain('#000000');
-    expect(svg).toContain('#ff0000');
+  it('подписывает картинку для программ чтения с экрана', () => {
+    expect(logoMarkup({ label: 'Логотип Локальные расчёты' })).toContain(
+      'alt="Логотип Локальные расчёты"',
+    );
   });
 
   it('экранирует кавычки в подписи', () => {
-    const svg = logoSvg({ label: 'a"b' });
-    expect(svg).toContain('aria-label="a&quot;b"');
+    expect(logoMarkup({ label: 'a"b' })).toContain('alt="a&quot;b"');
+  });
+
+  it('грузится без блокировки отрисовки', () => {
+    expect(logoMarkup()).toContain('decoding="async"');
   });
 });
 
-describe('logoSymbolSvg', () => {
-  it('делает знак декоративным, без подписи', () => {
-    const svg = logoSymbolSvg(28);
-    expect(svg).toContain('aria-hidden="true"');
-    expect(svg).toContain('width="28"');
-    expect(svg).not.toContain('aria-label');
+describe('logoSymbolMarkup', () => {
+  it('делает знак декоративным, пустой alt', () => {
+    const markup = logoSymbolMarkup(24);
+
+    expect(markup).toContain('width="24"');
+    expect(markup).toContain('alt=""');
+    expect(markup).toContain('aria-hidden="true"');
+    expect(markup).not.toContain('alt="Локальные');
   });
 });

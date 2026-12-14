@@ -5,7 +5,7 @@
  * поэтому шапка не мигает и сайт ощущается мгновенным.
  */
 
-import { logoSvg } from '../ui/logo';
+import { logoMarkup } from '../ui/logo';
 import { routeToHash, type Route } from './router';
 
 /** Элемент навигационной цепочки. */
@@ -35,7 +35,7 @@ export class Shell {
     const brand = document.createElement('a');
     brand.className = 'brand';
     brand.href = routeToHash({ kind: 'home' });
-    brand.innerHTML = logoSvg({ size: 40 });
+    brand.innerHTML = logoMarkup({ size: 40 });
 
     const brandText = document.createElement('span');
     brandText.className = 'brand__text';

@@ -69,6 +69,11 @@ a {
   color: #eef2f7;
 }
 
+.logo {
+  display: block;
+  flex: none;
+}
+
 .brand {
   display: flex;
   align-items: center;
