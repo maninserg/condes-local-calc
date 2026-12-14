@@ -46,14 +46,26 @@ describe('описание модуля', () => {
   });
 });
 
-describe('расчёт по умолчанию: простая балка 6 м, сила 10 тс в середине', () => {
+describe('расчёт по умолчанию: простая балка 6 м, q = 1 тс/м на всю длину', () => {
   const v = values();
 
-  it('момент и поперечная сила по классике', () => {
-    expect(rowNumber('Наибольший |M|', v)).toBeCloseTo(15, 4);
-    expect(rowNumber('Наибольшая |Q|', v)).toBeCloseTo(5, 4);
-    expect(rowNumber('Реакция слева RA', v)).toBeCloseTo(5, 4);
-    expect(rowNumber('Реакция справа RB', v)).toBeCloseTo(5, 4);
+  it('распределённая нагрузка идёт первой и по умолчанию равна 1, сосредоточенные — нули', () => {
+    const ids = beamForces.params.map((param) => param.id);
+    const defaults = Object.fromEntries(beamForces.params.map((param) => [param.id, param.default]));
+
+    expect(ids.indexOf('q')).toBeLessThan(ids.indexOf('p1'));
+    expect(ids.indexOf('qx2')).toBeLessThan(ids.indexOf('p1'));
+    expect(defaults.q).toBe(1);
+    expect(defaults.p1).toBe(0);
+    expect(defaults.p2).toBe(0);
+    expect(defaults.p3).toBe(0);
+  });
+
+  it('момент и поперечная сила по классике: qL²/8 и qL/2', () => {
+    expect(rowNumber('Наибольший |M|', v)).toBeCloseTo(4.5, 4);
+    expect(rowNumber('Наибольшая |Q|', v)).toBeCloseTo(3, 4);
+    expect(rowNumber('Реакция слева RA', v)).toBeCloseTo(3, 4);
+    expect(rowNumber('Реакция справа RB', v)).toBeCloseTo(3, 4);
   });
 
   it('выводит эпюры M и Q одной SVG-фигурой', () => {
@@ -68,7 +80,7 @@ describe('расчёт по умолчанию: простая балка 6 м, 
 
 describe('закрепления', () => {
   it('консоль: заделка слева, свободный правый конец, сила на конце', () => {
-    const v = values({ left: 'rigid', right: 'free', L: 4, p1: 10, x1: 4 });
+    const v = values({ left: 'rigid', right: 'free', L: 4, p1: 10, x1: 4, q: 0 });
 
     expect(beamForces.compute(v).ok).toBe(true);
     expect(rowNumber('Mmin (растянут верх)', v)).toBeCloseTo(-40, 4);
@@ -198,7 +210,7 @@ describe('сосредоточенные нагрузки и ввод', () => {
   });
 
   it('без нагрузок эпюры нулевые и есть примечание', () => {
-    const v = values({ p1: 0 });
+    const v = values({ p1: 0, q: 0 });
     const result = beamForces.compute(v);
 
     expect(result.ok).toBe(true);

@@ -63,7 +63,11 @@ export const beamForces: CalcModule = {
     { id: 'left', label: 'Закрепление слева', kind: 'select', default: 'hinged', options: SUPPORT_OPTIONS },
     { id: 'right', label: 'Закрепление справа', kind: 'select', default: 'hinged', options: SUPPORT_OPTIONS },
 
-    { id: 'p1', label: 'Сила P1', unit: 'тс', kind: 'number', default: 10, min: 0, max: 100000, step: 1, hint: '0 — нагрузка не задана' },
+    { id: 'q', label: 'Равномерная нагрузка q', unit: 'тс/м', kind: 'number', default: 1, min: 0, max: 10000, step: 0.5, hint: '0 — нагрузка не задана' },
+    { id: 'qx1', label: 'Начало участка x1 от левой опоры', unit: 'м', kind: 'number', default: 0, min: 0, max: 100, step: 0.1 },
+    { id: 'qx2', label: 'Конец участка x2 от левой опоры', unit: 'м', kind: 'number', default: 6, min: 0, max: 100, step: 0.1, hint: 'Вся длина: x1 = 0, x2 = L' },
+
+    { id: 'p1', label: 'Сила P1', unit: 'тс', kind: 'number', default: 0, min: 0, max: 100000, step: 1, hint: '0 — нагрузка не задана' },
     { id: 'x1', label: 'Координата P1 от левой опоры', unit: 'м', kind: 'number', default: 3, min: 0, max: 100, step: 0.1 },
 
     { id: 'p2', label: 'Сила P2', unit: 'тс', kind: 'number', default: 0, min: 0, max: 100000, step: 1, hint: '0 — нагрузка не задана' },
@@ -71,10 +75,6 @@ export const beamForces: CalcModule = {
 
     { id: 'p3', label: 'Сила P3', unit: 'тс', kind: 'number', default: 0, min: 0, max: 100000, step: 1, hint: '0 — нагрузка не задана' },
     { id: 'x3', label: 'Координата P3 от левой опоры', unit: 'м', kind: 'number', default: 4, min: 0, max: 100, step: 0.1 },
-
-    { id: 'q', label: 'Равномерная нагрузка q', unit: 'тс/м', kind: 'number', default: 0, min: 0, max: 10000, step: 0.5, hint: '0 — нагрузка не задана' },
-    { id: 'qx1', label: 'Начало участка x1 от левой опоры', unit: 'м', kind: 'number', default: 0, min: 0, max: 100, step: 0.1 },
-    { id: 'qx2', label: 'Конец участка x2 от левой опоры', unit: 'м', kind: 'number', default: 6, min: 0, max: 100, step: 0.1, hint: 'Вся длина: x1 = 0, x2 = L' },
   ],
 
   /**
