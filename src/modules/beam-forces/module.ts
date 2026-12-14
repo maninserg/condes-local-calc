@@ -2,8 +2,8 @@
  * Однопролётная балка: опорные реакции и эпюры M и Q при произвольных нагрузках.
  *
  * Закрепления по концам — жёсткое (заделка), шарнирное или свободное.
- * Нагрузки: до трёх сосредоточенных сил, равномерно распределённая по всей длине,
- * от левого края до x1 и от правого края до x2.
+ * Нагрузки: до трёх сосредоточенных сил и одна равномерно распределённая
+ * на участке от x1 до x2 (координаты от левой опоры).
  *
  * Реализация — линейно-упругий метод перемещений (МКЭ стержня, см. solver.ts):
  * он одинаково считает статически определимые и неопределимые схемы
@@ -54,8 +54,8 @@ export const beamForces: CalcModule = {
   standard: 'Строительная механика (метод перемещений)',
   description:
     'Балка длиной L с закреплениями по концам (жёсткое, шарнирное, свободное). ' +
-    'До трёх сосредоточенных сил и равномерно распределённые нагрузки на всю длину, ' +
-    'от левого края до x1 и от правого края до x2. Опорные реакции, эпюры M и Q.',
+    'До трёх сосредоточенных сил и равномерно распределённая нагрузка на участке ' +
+    'от x1 до x2 (координаты от левой опоры). Опорные реакции, эпюры M и Q.',
   tolerancePercent: 1,
 
   params: [
@@ -72,13 +72,9 @@ export const beamForces: CalcModule = {
     { id: 'p3', label: 'Сила P3', unit: 'кН', kind: 'number', default: 0, min: 0, max: 100000, step: 1, hint: '0 — нагрузка не задана' },
     { id: 'x3', label: 'Координата P3 от левой опоры', unit: 'м', kind: 'number', default: 4, min: 0, max: 100, step: 0.1 },
 
-    { id: 'qFull', label: 'Распределённая нагрузка на всю длину', unit: 'кН/м', kind: 'number', default: 0, min: 0, max: 10000, step: 0.5, hint: '0 — нагрузка не задана' },
-
-    { id: 'qLeft', label: 'Нагрузка от левого края до x1', unit: 'кН/м', kind: 'number', default: 0, min: 0, max: 10000, step: 0.5, hint: '0 — нагрузка не задана' },
-    { id: 'xL', label: 'Граница x1 от левой опоры', unit: 'м', kind: 'number', default: 3, min: 0, max: 100, step: 0.1 },
-
-    { id: 'qRight', label: 'Нагрузка от правого края до x2', unit: 'кН/м', kind: 'number', default: 0, min: 0, max: 10000, step: 0.5, hint: '0 — нагрузка не задана' },
-    { id: 'xR', label: 'Граница x2 от левой опоры', unit: 'м', kind: 'number', default: 4, min: 0, max: 100, step: 0.1 },
+    { id: 'q', label: 'Равномерная нагрузка q', unit: 'кН/м', kind: 'number', default: 0, min: 0, max: 10000, step: 0.5, hint: '0 — нагрузка не задана' },
+    { id: 'qx1', label: 'Начало участка x1 от левой опоры', unit: 'м', kind: 'number', default: 0, min: 0, max: 100, step: 0.1 },
+    { id: 'qx2', label: 'Конец участка x2 от левой опоры', unit: 'м', kind: 'number', default: 6, min: 0, max: 100, step: 0.1, hint: 'Вся длина: x1 = 0, x2 = L' },
   ],
 
   /**
@@ -114,31 +110,25 @@ export const beamForces: CalcModule = {
     }
 
     const dists: DistLoad[] = [];
-    const qFull = toNumber(values, 'qFull');
-    const qLeft = toNumber(values, 'qLeft');
-    const xL = toNumber(values, 'xL');
-    const qRight = toNumber(values, 'qRight');
-    const xR = toNumber(values, 'xR');
+    const q = toNumber(values, 'q');
+    const qx1 = toNumber(values, 'qx1');
+    const qx2 = toNumber(values, 'qx2');
 
-    if (qFull < 0 || qLeft < 0 || qRight < 0) {
+    if (!Number.isFinite(q) || q < 0) {
       return failure('Распределённая нагрузка не может быть отрицательной.');
     }
-    if (qFull > 0) dists.push({ a: 0, b: L, q: qFull });
-    if (qLeft > 0) {
-      if (!Number.isFinite(xL) || xL <= 0 || xL > L) {
+    if (q > 0) {
+      if (!Number.isFinite(qx1) || !Number.isFinite(qx2) || qx1 < 0 || qx2 > L) {
         return failure(
-          `Граница x1 должна быть в пределах балки: 0 < x1 ≤ ${fmtNumber(L, 2)} м, задано ${fmtNumber(xL, 2)} м.`,
+          `Участок распределённой нагрузки должен лежать в пределах балки: 0 ≤ x1 < x2 ≤ ${fmtNumber(L, 2)} м.`,
         );
       }
-      dists.push({ a: 0, b: xL, q: qLeft });
-    }
-    if (qRight > 0) {
-      if (!Number.isFinite(xR) || xR < 0 || xR >= L) {
+      if (qx2 - qx1 <= 1e-9) {
         return failure(
-          `Граница x2 должна быть в пределах балки: 0 ≤ x2 < ${fmtNumber(L, 2)} м, задано ${fmtNumber(xR, 2)} м.`,
+          `Начало участка x1 (${fmtNumber(qx1, 2)} м) должно быть меньше конца x2 (${fmtNumber(qx2, 2)} м).`,
         );
       }
-      dists.push({ a: xR, b: L, q: qRight });
+      dists.push({ a: qx1, b: qx2, q });
     }
 
     const problem: BeamProblem = { length: L, left: leftRaw, right: rightRaw, points, dists };
@@ -155,7 +145,7 @@ export const beamForces: CalcModule = {
       'Расчёт линейно-упругий по методу перемещений (МКЭ стержня с постоянной жёсткостью EI): так считаются и статически определимые, и неопределимые схемы (заделка–шарнир, заделка–заделка).',
       'Эпюра M отложена со стороны растянутых волокон: положительный момент (растянут низ) — вниз от оси, отрицательный (растянут верх) — вверх.',
       'Q положительна, если левая часть балки стремится сдвинуться вверх относительно правой.',
-      'Нагрузки положительны вниз; распределённые нагрузки на перекрывающихся участках суммируются.',
+      'Нагрузки положительны вниз; распределённая нагрузка действует на участке от x1 до x2 (вся балка: x1 = 0, x2 = L).',
     ];
     if (points.length === 0 && dists.length === 0) {
       notes.unshift('Нагрузки не заданы — эпюры нулевые.');

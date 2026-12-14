@@ -38,10 +38,11 @@ describe('описание модуля', () => {
     }
   });
 
-  it('содержит три слота сосредоточенных сил и три вида распределённой нагрузки', () => {
+  it('содержит три слота сосредоточенных сил и одну распределённую нагрузку q, x1, x2', () => {
     const ids = beamForces.params.map((param) => param.id);
     expect(ids).toEqual(expect.arrayContaining(['p1', 'x1', 'p2', 'x2', 'p3', 'x3']));
-    expect(ids).toEqual(expect.arrayContaining(['qFull', 'qLeft', 'xL', 'qRight', 'xR']));
+    expect(ids).toEqual(expect.arrayContaining(['q', 'qx1', 'qx2']));
+    expect(ids.filter((id) => id.startsWith('q'))).toHaveLength(3);
   });
 });
 
@@ -76,7 +77,7 @@ describe('закрепления', () => {
   });
 
   it('заделка — шарнир: статически неопределимая, равномерная нагрузка q=2', () => {
-    const v = values({ left: 'rigid', right: 'hinged', qFull: 2, p1: 0 });
+    const v = values({ left: 'rigid', right: 'hinged', q: 2, qx1: 0, qx2: 6, p1: 0 });
 
     expect(beamForces.compute(v).ok).toBe(true);
     expect(rowNumber('Реакция справа RB', v)).toBeCloseTo(4.5, 4);
@@ -85,7 +86,7 @@ describe('закрепления', () => {
   });
 
   it('заделка — заделка: q=2, L=6 → Mmin = −6, Mmax = +3', () => {
-    const v = values({ left: 'rigid', right: 'rigid', qFull: 2, p1: 0 });
+    const v = values({ left: 'rigid', right: 'rigid', q: 2, qx1: 0, qx2: 6, p1: 0 });
 
     expect(rowNumber('Mmin (растянут верх)', v)).toBeCloseTo(-6, 4);
     expect(rowNumber('Mmax (растянут низ)', v)).toBeCloseTo(3, 4);
@@ -107,10 +108,9 @@ describe('несколько нагрузок одновременно', () => {
     x2: 4,
     p3: 4,
     x3: 5,
-    qLeft: 1.5,
-    xL: 1,
-    qRight: 2,
-    xR: 5.5,
+    q: 2,
+    qx1: 1,
+    qx2: 5.5,
   });
 
   it('все нагрузки учитываются, расчёт успешен', () => {
@@ -122,7 +122,7 @@ describe('несколько нагрузок одновременно', () => {
   });
 
   it('реакции в сумме равны полной нагрузке', () => {
-    const totalLoad = 10 + 6 + 4 + 1.5 * 1 + 2 * 0.5;
+    const totalLoad = 10 + 6 + 4 + 2 * 4.5;
     const sum = rowNumber('Реакция слева RA', v) + rowNumber('Реакция справа RB', v);
 
     expect(sum).toBeCloseTo(totalLoad, 4);
@@ -137,30 +137,37 @@ describe('несколько нагрузок одновременно', () => {
 });
 
 describe('распределённые нагрузки', () => {
-  it('на всю длину: простая балка даёт qL²/8', () => {
-    const v = values({ p1: 0, qFull: 2 });
+  it('по умолчанию участок — вся балка (x1 = 0, x2 = L), простая балка даёт qL²/8', () => {
+    const v = values({ p1: 0, q: 2 });
     expect(rowNumber('Наибольший |M|', v)).toBeCloseTo(9, 4);
   });
 
-  it('от левого края до x1', () => {
-    const v = values({ p1: 0, qLeft: 2, xL: 3 });
+  it('участок от левого края до x2: [0, 3] → Mmax = 5,0625 кН·м', () => {
+    const v = values({ p1: 0, q: 2, qx1: 0, qx2: 3 });
     expect(rowNumber('Наибольший |M|', v)).toBeCloseTo(5.0625, 4);
   });
 
-  it('от правого края до x2', () => {
-    const v = values({ p1: 0, qRight: 2, xR: 3 });
+  it('участок в правой части: [3, 6] → зеркально', () => {
+    const v = values({ p1: 0, q: 2, qx1: 3, qx2: 6 });
     expect(rowNumber('Наибольший |M|', v)).toBeCloseTo(5.0625, 4);
   });
 
-  it('нагрузка вне допустимых границ отвергается', () => {
-    expect(beamForces.compute(values({ qLeft: 2, xL: 0 })).ok).toBe(false);
-    expect(beamForces.compute(values({ qLeft: 2, xL: 9 })).ok).toBe(false);
-    expect(beamForces.compute(values({ qRight: 2, xR: 6 })).ok).toBe(false);
-    expect(beamForces.compute(values({ qRight: 2, xR: -1 })).ok).toBe(false);
+  it('произвольный участок внутри пролёта: [2, 4] короче, момент меньше', () => {
+    const full = rowNumber('Наибольший |M|', values({ p1: 0, q: 2, qx1: 0, qx2: 6 }));
+    const part = rowNumber('Наибольший |M|', values({ p1: 0, q: 2, qx1: 2, qx2: 4 }));
+    expect(part).toBeGreaterThan(0);
+    expect(part).toBeLessThan(full);
+  });
+
+  it('границы участка вне балки или в обратном порядке отвергаются', () => {
+    expect(beamForces.compute(values({ q: 2, qx1: 0, qx2: 9 })).ok).toBe(false);
+    expect(beamForces.compute(values({ q: 2, qx1: -1, qx2: 3 })).ok).toBe(false);
+    expect(beamForces.compute(values({ q: 2, qx1: 4, qx2: 4 })).ok).toBe(false);
+    expect(beamForces.compute(values({ q: 2, qx1: 5, qx2: 3 })).ok).toBe(false);
   });
 
   it('отрицательная распределённая нагрузка отвергается', () => {
-    const result = beamForces.compute(values({ qFull: -1 }));
+    const result = beamForces.compute(values({ q: -1 }));
     expect(result.ok).toBe(false);
     expect(result.warnings[0]).toContain('отрицательной');
   });
