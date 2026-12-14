@@ -113,7 +113,8 @@ export function renderBeamDiagrams(problem: BeamProblem, solution: BeamSolution)
 
   // ---------- эпюра M ----------
   const baseM = 152;
-  const scaleM = solution.maxAbsM.value > 1e-9 ? 42 / solution.maxAbsM.value : 0;
+  const maxAbsM = Math.abs(solution.maxAbsM.value);
+  const scaleM = maxAbsM > 1e-9 ? 42 / maxAbsM : 0;
   const yM = (m: number): number => baseM + m * scaleM; // + вниз (растянут низ)
 
   parts.push(

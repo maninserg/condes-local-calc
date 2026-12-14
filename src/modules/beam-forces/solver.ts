@@ -356,7 +356,9 @@ export function solveBeam(problem: BeamProblem): BeamSolution | null {
   }
 
   const maxAbsM: BeamExtremum =
-    Math.abs(maxM.value) >= Math.abs(minM.value) ? maxM : minM;
+    Math.abs(maxM.value) >= Math.abs(minM.value)
+      ? { value: Math.abs(maxM.value), x: maxM.x }
+      : { value: Math.abs(minM.value), x: minM.x };
 
   return {
     reactions,

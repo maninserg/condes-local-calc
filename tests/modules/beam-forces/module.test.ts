@@ -239,3 +239,27 @@ describe('сосредоточенные нагрузки и ввод', () => {
     expect(notes).toContain('растянутых волокон');
   });
 });
+
+
+describe('эпюра M при жёстких заделках', () => {
+  it('заделка — заделка: эпюра M отрисовывается (две полилинии M и Q)', () => {
+    const v = values({ left: 'rigid', right: 'rigid', q: 2, qx1: 0, qx2: 6, p1: 0 });
+    const result = beamForces.compute(v);
+    const svg = result.figures?.[0]?.svg ?? '';
+    expect(svg.match(/<polyline/g)).toHaveLength(2);
+    expect(svg).toContain('27,115,187');
+    expect(svg).toContain('−6,00');
+  });
+
+  it('заделка — шарнир и консоль: эпюра M тоже отрисовывается', () => {
+    const patches: Record<string, number | string>[] = [
+      { left: 'rigid', right: 'hinged', q: 2, qx1: 0, qx2: 6, p1: 0 },
+      { left: 'rigid', right: 'free', L: 4, q: 0, p1: 10, x1: 4 },
+    ];
+    for (const patch of patches) {
+      const svg = beamForces.compute(values(patch)).figures?.[0]?.svg ?? '';
+      expect(svg.match(/<polyline/g)).toHaveLength(2);
+      expect(svg).toContain('27,115,187');
+    }
+  });
+});
