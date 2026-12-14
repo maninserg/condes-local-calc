@@ -181,7 +181,7 @@ export const deflection: CalcModule = {
       label: 'Диаметр стержней растянутой арматуры',
       unit: 'мм',
       kind: 'select',
-      default: '14',
+      default: '12',
       options: DIAMETERS.map((d) => ({ value: String(d), label: `Ø${d}` })),
     },
     {
@@ -189,7 +189,7 @@ export const deflection: CalcModule = {
       label: 'Площадь растянутой арматуры As',
       unit: 'см²',
       kind: 'number',
-      default: 7.695,
+      default: 5.655,
       min: 0,
       max: 1000000,
       step: 1,

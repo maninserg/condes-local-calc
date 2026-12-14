@@ -53,13 +53,15 @@ describe('описание модуля', () => {
     expect(S_UNIFORM).toBeCloseTo(5 / 48, 6);
   });
 
-  it('по умолчанию класс бетона B25, площадь As считается по количеству и диаметру', () => {
+  it('по умолчанию класс бетона B25, диаметр Ø12, площадь As считается по количеству и диаметру', () => {
     const concreteParam = deflection.params.find((p) => p.id === 'concrete');
     expect(concreteParam?.default).toBe('B25');
     const spanParam = deflection.params.find((p) => p.id === 'l');
     expect(spanParam?.default).toBe(6);
+    const diameterParam = deflection.params.find((p) => p.id === 'asD');
+    expect(diameterParam?.default).toBe('12');
     const area = values();
-    expect(area.as).toBeCloseTo(5 * 1.539, 3);
+    expect(area.as).toBeCloseTo(5 * 1.131, 3);
     const normalized = deflection.normalize?.({ ...area, asN: '3', asD: '20' });
     expect(normalized?.as).toBeCloseTo(3 * 3.142, 3);
   });
