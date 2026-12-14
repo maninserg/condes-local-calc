@@ -39,8 +39,7 @@ export function renderHome(registry: CalcRegistry): HTMLElement {
   lead.className = 'hero__lead';
   lead.textContent =
     'Инженерные расчёты конструкций по действующим нормам: прочность, устойчивость, ' +
-    'нагрузки и основания. Всё считается в браузере — без сервера, без регистрации ' +
-    'и без передачи исходных данных.';
+    'нагрузки и основания.';
 
   text.append(mark, title, subtitle, lead);
 

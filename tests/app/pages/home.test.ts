@@ -32,6 +32,16 @@ describe('renderHome', () => {
     expect(page.querySelector('.hero')?.textContent).not.toContain('Список расчётов');
   });
 
+  it('не упоминает в герое сервер и регистрацию', () => {
+    const page = renderHome(emptyRegistry());
+    const lead = page.querySelector('.hero__lead')?.textContent ?? '';
+
+    expect(lead).toContain('Инженерные расчёты');
+    expect(lead).not.toContain('браузере');
+    expect(lead).not.toContain('регистрац');
+    expect(lead).not.toContain('сервер');
+  });
+
   it('выводит заголовок и подзаголовок проекта', () => {
     const page = renderHome(emptyRegistry());
     expect(page.querySelector('.hero__title')?.textContent).toBe('Локальные расчёты');
