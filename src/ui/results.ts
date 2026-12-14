@@ -24,17 +24,17 @@ export function renderResults(result: CalcResult): HTMLElement {
     root.append(notice);
   }
 
+  // Рисунки (схемы, эпюры) — перед результатами, над карточками и таблицами групп.
+  for (const figure of result.figures ?? []) {
+    root.append(renderFigure(figure));
+  }
+
   const cards = result.groups.flatMap((group) => group.rows.filter((row) => row.emphasis));
   if (cards.length > 0) {
     const grid = document.createElement('div');
     grid.className = 'cards';
     cards.forEach((row, index) => grid.append(renderCard(row, index === 0)));
     root.append(grid);
-  }
-
-  // Рисунки (эпюры, схемы) — сразу под карточками, над таблицами групп.
-  for (const figure of result.figures ?? []) {
-    root.append(renderFigure(figure));
   }
 
   for (const group of result.groups) {

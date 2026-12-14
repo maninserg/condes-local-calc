@@ -109,7 +109,7 @@ describe('рисунки результата (figures)', () => {
     expect(box.querySelector('.figure__body svg')).not.toBeNull();
   });
 
-  it('рисунки идут после карточек и до таблиц групп', () => {
+  it('рисунки идут перед карточками и таблицами групп', () => {
     const box = renderResults({
       ok: true,
       groups: [
@@ -127,7 +127,8 @@ describe('рисунки результата (figures)', () => {
     const tablePos = html.indexOf('<table');
 
     expect(cardPos).toBeGreaterThanOrEqual(0);
-    expect(figurePos).toBeGreaterThan(cardPos);
+    expect(figurePos).toBeGreaterThanOrEqual(0);
+    expect(figurePos).toBeLessThan(cardPos);
     expect(tablePos).toBeGreaterThan(figurePos);
   });
 

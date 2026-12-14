@@ -421,3 +421,23 @@ describe('наклонное сечение на действие момента
     expect(notes).toContain('полное Rs·As');
   });
 });
+
+describe('схема к расчёту', () => {
+  it('результат содержит SVG-схему с действующими силами и параметрами', () => {
+    const result = shear.compute(values());
+    const figure = result.figures?.[0];
+
+    expect(result.figures).toHaveLength(1);
+    expect(figure?.title).toContain('Схема');
+    const svg = figure?.svg ?? '';
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('Qmax = 6,32 тс');
+    expect(svg).toContain('q1 = 1,32 тс/м');
+    expect(svg).toContain('c = 2h0 = 630 мм');
+    expect(svg).toContain('хомуты Ø8, 2 срез(а), шаг 100 мм, Asw = 1,006 см²');
+    expect(svg).toContain('As = 2Ø25, 9,818 см²');
+    expect(svg).toContain('h = 350');
+    expect(svg).toContain('h0 = 315');
+    expect(svg).toContain('a = 35');
+  });
+});

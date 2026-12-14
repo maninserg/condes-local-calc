@@ -24,6 +24,7 @@
 import { fmtNumber } from '../../core/format';
 import { BAR_SIZES, barAreaCm2 } from '../../core/rebar-sortament';
 import type { CalcModule, CalcResult, ParamValues, ResultGroup } from '../../core/types';
+import { renderShearDiagram } from './svg';
 
 /** Перевод: 1 тс = 9,80665 кН = 9806,65 Н. */
 export const N_PER_TON = 9806.65;
@@ -557,6 +558,27 @@ export const shear: CalcModule = {
     return {
       ok: true,
       warnings,
+      figures: [
+        {
+          title: 'Схема: действующие силы и параметры расчёта',
+          svg: renderShearDiagram({
+            b,
+            h,
+            a,
+            h0,
+            sw,
+            dsw,
+            nsw,
+            aswCm2: asw / 100,
+            ds,
+            ns,
+            aslCm2: asLong / 100,
+            q1Tm,
+            qTon,
+            cMm: moments.c,
+          }),
+        },
+      ],
       notes: [
         'Полоса между наклонными сечениями: Q ≤ 0,3·Rb·b·h0 (СП 63.13330.2018, п. 8.1.32).',
         'Наклонное сечение: Q ≤ Qb + Qsw, Qb = Mb/c, Mb = 1,5·Rbt·b·h0², Qsw = 0,75·qsw·c0, qsw = Rsw·Asw/sw (п. 8.1.33).',
