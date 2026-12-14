@@ -6,7 +6,7 @@ describe('logoMarkup', () => {
     const markup = logoMarkup({ size: 64 });
 
     expect(markup).toContain('class="logo"');
-    expect(markup).toContain('src="./logo-variant1.png"');
+    expect(markup).toContain('src="./logo.png"');
     expect(markup).toContain('width="64"');
     expect(markup).toContain('height="64"');
   });

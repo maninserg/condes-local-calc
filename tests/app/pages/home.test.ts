@@ -12,16 +12,16 @@ function emptyRegistry(): CalcRegistry {
 }
 
 describe('renderHome', () => {
-  it('показывает логотип и большую иллюстрацию из варианта 1', () => {
+  it('показывает логотип и большую иллюстрацию из варианта 2', () => {
     const page = renderHome(emptyRegistry());
 
     const hero = page.querySelector('.hero');
     expect(hero).not.toBeNull();
-    expect(hero?.querySelector('.hero__mark img.logo')?.getAttribute('src')).toBe('./logo-variant1.png');
+    expect(hero?.querySelector('.hero__mark img.logo')?.getAttribute('src')).toBe('./logo.png');
 
     const picture = hero?.querySelector<HTMLImageElement>('.hero__image');
-    expect(picture?.getAttribute('src')).toBe('./hero-variant1.png');
-    expect(picture?.getAttribute('alt')).toContain('Σ');
+    expect(picture?.getAttribute('src')).toBe('./hero.png');
+    expect(picture?.getAttribute('alt')).toContain('циркуль');
   });
 
   it('не показывает кнопок в герое: список расчётов сразу под картинкой', () => {

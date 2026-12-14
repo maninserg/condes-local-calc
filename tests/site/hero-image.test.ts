@@ -10,27 +10,27 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const root = process.cwd();
-const picturePath = resolve(root, 'public', 'hero-variant1.png');
+const picturePath = resolve(root, 'public', 'hero.png');
 
 describe('картинка главной страницы', () => {
   it('лежит в public и попадёт в сборку', () => {
     expect(existsSync(picturePath)).toBe(true);
   });
 
-  it('является PNG размером 680×496 (вырезка 2×)', () => {
+  it('является PNG размером 592×444 (вырезка 2×)', () => {
     const buffer = readFileSync(picturePath);
 
     expect(buffer.subarray(1, 4).toString('ascii')).toBe('PNG');
-    expect(buffer.readUInt32BE(16)).toBe(680);
-    expect(buffer.readUInt32BE(20)).toBe(496);
+    expect(buffer.readUInt32BE(16)).toBe(592);
+    expect(buffer.readUInt32BE(20)).toBe(444);
   });
 
   it('исходный макет сохранён в документации', () => {
-    expect(existsSync(resolve(root, 'docs', 'assets', 'variant-1-board.jpg'))).toBe(true);
+    expect(existsSync(resolve(root, 'docs', 'assets', 'variants-board.jpg'))).toBe(true);
   });
 
   it('подключена на главной относительным путём (работает по file://)', () => {
     const html = readFileSync(resolve(root, 'src', 'app', 'pages', 'home.ts'), 'utf8');
-    expect(html).toContain("picture.src = './hero-variant1.png'");
+    expect(html).toContain("picture.src = './hero.png'");
   });
 });

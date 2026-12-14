@@ -7,7 +7,7 @@
  */
 
 /** Путь к файлу логотипа относительно страницы. */
-const LOGO_SRC = './logo-variant1.png';
+const LOGO_SRC = './logo.png';
 
 /** Параметры разметки логотипа. */
 export interface LogoOptions {

@@ -48,11 +48,11 @@ export function renderHome(registry: CalcRegistry): HTMLElement {
 
   const picture = document.createElement('img');
   picture.className = 'hero__image';
-  picture.src = './hero-variant1.png';
-  picture.width = 680;
-  picture.height = 496;
+  picture.src = './hero.png';
+  picture.width = 592;
+  picture.height = 444;
   picture.alt =
-    'Логотип «Локальные расчёты»: башенный кран, каркас здания и знак суммы Σ';
+    'Логотип «Локальные расчёты»: циркуль, калькулятор и здание с размерными линиями';
   art.append(picture);
 
   hero.append(text, art);

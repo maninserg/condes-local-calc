@@ -4,26 +4,28 @@
  */
 
 :root {
-  --ink: #16273d;
-  --ink-soft: #2b3d55;
-  --muted: #6b7a8c;
-  --accent: #f58220;
-  --accent-dark: #d96d14;
-  --accent-soft: #fdf1e4;
-  --bg: #f5f7fa;
+  --ink: #142a40;
+  --ink-soft: #29405c;
+  --muted: #64768a;
+  --accent: #1b73bb;
+  --accent-dark: #155f9e;
+  --accent-soft: #e8f2fb;
+  --bg: #f4f8fb;
   --panel: #ffffff;
-  --line: #d8dee6;
-  --line-soft: #e8edf3;
-  --ok: #2d7c31;
+  --line: #d8e2ea;
+  --line-soft: #e9f0f5;
+  --cyan: #12b4d6;
+  --cyan-soft: #e3f6fb;
+  --ok: #178a9c;
   --ok-soft: #eff7ef;
-  --warn: #9a5b13;
-  --warn-soft: #fdf5e8;
+  --warn: #8a6b00;
+  --warn-soft: #fbf3da;
   --err: #b3261e;
   --err-soft: #fdeceb;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --sans: "Helvetica Neue", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
   --radius: 10px;
-  --shadow: 0 1px 2px rgba(22, 39, 61, 0.06), 0 8px 24px rgba(22, 39, 61, 0.05);
+  --shadow: 0 1px 2px rgba(20, 42, 64, 0.06), 0 8px 24px rgba(20, 42, 64, 0.05);
 }
 
 * {
@@ -39,8 +41,8 @@ body {
   background-color: var(--bg);
   /* сетка-подложка: тонкие линии каждые 32 px */
   background-image:
-    linear-gradient(to right, rgba(22, 39, 61, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(22, 39, 61, 0.045) 1px, transparent 1px);
+    linear-gradient(to right, rgba(20, 42, 64, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(20, 42, 64, 0.04) 1px, transparent 1px);
   background-size: 32px 32px;
   color: var(--ink);
   font: 15px/1.55 var(--sans);
@@ -288,10 +290,10 @@ a {
 
 .section__num {
   font: 700 11px/1 var(--mono);
-  color: var(--accent);
+  color: #0b7f97;
   padding: 4px 7px;
   border-radius: 4px;
-  background: var(--accent-soft);
+  background: var(--cyan-soft);
 }
 
 .section__title {
@@ -508,7 +510,7 @@ a {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--ok);
+  background: var(--cyan);
 }
 
 .dot--busy {
@@ -531,7 +533,7 @@ a {
 
 .card--key {
   background: var(--accent-soft);
-  border-color: #f2d5b6;
+  border-color: #cfe3f5;
 }
 
 .card__label {
