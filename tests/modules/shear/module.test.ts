@@ -101,16 +101,16 @@ describe('описание модуля', () => {
     expect(nsw?.default).toBe('2');
     expect(nsw?.options?.map((option) => option.value)).toEqual(['1', '2', '3', '4', '5', '6']);
     expect(asw?.derived).toBe(true);
-    expect(asw?.unit).toBe('мм²');
-    expect(asw?.default).toBeCloseTo(100.6, 1);
+    expect(asw?.unit).toBe('см²');
+    expect(asw?.default).toBeCloseTo(1.006, 3);
   });
 
   it('площадь хомутов в сечении вычисляется из диаметра и числа срезов', () => {
-    // 1×Ø8 = 0,503 см² = 50,3 мм²; 2×Ø8 = 100,6 мм²; 2×Ø12 = 2·1,131 = 226,2 мм²
-    expect(Number(shear.normalize?.({ dsw: '8', nsw: '1' })?.asw)).toBeCloseTo(50.3, 1);
-    expect(Number(shear.normalize?.({ dsw: '8', nsw: '2' })?.asw)).toBeCloseTo(100.6, 1);
-    expect(Number(shear.normalize?.({ dsw: '12', nsw: '2' })?.asw)).toBeCloseTo(226.2, 1);
-    expect(Number(shear.normalize?.({ dsw: '6', nsw: '1' })?.asw)).toBeCloseTo(28.3, 1);
+    // 1×Ø8 = 0,503 см²; 2×Ø8 = 1,006 см²; 2×Ø12 = 2·1,131 = 2,262 см²
+    expect(Number(shear.normalize?.({ dsw: '8', nsw: '1' })?.asw)).toBeCloseTo(0.503, 3);
+    expect(Number(shear.normalize?.({ dsw: '8', nsw: '2' })?.asw)).toBeCloseTo(1.006, 3);
+    expect(Number(shear.normalize?.({ dsw: '12', nsw: '2' })?.asw)).toBeCloseTo(2.262, 3);
+    expect(Number(shear.normalize?.({ dsw: '6', nsw: '1' })?.asw)).toBeCloseTo(0.283, 3);
   });
 });
 
@@ -228,6 +228,10 @@ describe('модуль: расчёт в тс', () => {
     expect(row('Qb — поперечная сила от бетона', v)?.unit).toBe('тс');
     expect(row('qsw — интенсивность хомутов', v)?.unit).toBe('Н/мм');
     expect(row('Mb', v)?.unit).toBe('кН·м');
+    expect(row('Asw — площадь хомутов', v)?.unit).toBe('см²');
+    expect(rowNumber('Asw — площадь хомутов', v)).toBeCloseTo(1.006, 2);
+    expect(row('As — площадь продольной арматуры', v)?.unit).toBe('см²');
+    expect(rowNumber('As — площадь продольной арматуры', v)).toBeCloseTo(9.818, 2);
   });
 });
 
@@ -294,15 +298,16 @@ describe('наклонное сечение на действие момента
     expect(ns?.default).toBe('2');
     expect(ns?.options).toHaveLength(10);
     expect(asl?.derived).toBe(true);
-    expect(asl?.default).toBeCloseTo(981.8, 1);
+    expect(asl?.unit).toBe('см²');
+    expect(asl?.default).toBeCloseTo(9.818, 3);
     expect(rs?.default).toBe('A400');
     expect(rs?.options?.map((option) => option.value)).toEqual(['A240', '400', 'A500', 'A600'].map((v) => (v === '400' ? 'A400' : v)));
   });
 
   it('normalize считает площадь продольной арматуры по ГОСТ 34028-2016', () => {
-    expect(Number(shear.normalize?.({ ds: '25', ns: '2' })?.asl)).toBeCloseTo(981.8, 1);
-    expect(Number(shear.normalize?.({ ds: '20', ns: '3' })?.asl)).toBeCloseTo(942.6, 1);
-    expect(Number(shear.normalize?.({ ds: '12', ns: '1' })?.asl)).toBeCloseTo(113.1, 1);
+    expect(Number(shear.normalize?.({ ds: '25', ns: '2' })?.asl)).toBeCloseTo(9.818, 3);
+    expect(Number(shear.normalize?.({ ds: '20', ns: '3' })?.asl)).toBeCloseTo(9.426, 3);
+    expect(Number(shear.normalize?.({ ds: '12', ns: '1' })?.asl)).toBeCloseTo(1.131, 3);
   });
 
   it('computeMomentCheck: c = 2h0, Ms = Ns·zs, Msw = 0,5·qsw·c², M = Q·c − q1·c²/2', () => {

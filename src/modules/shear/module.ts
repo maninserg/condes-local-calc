@@ -225,11 +225,22 @@ function tonToN(value: number): number {
   return value * N_PER_TON;
 }
 
-/** Площадь n стержней диаметра d по ГОСТ 34028-2016, мм² (0 при неверных данных). */
+/** Площадь n стержней диаметра d по ГОСТ 34028-2016, см² (0 при неверных данных). */
 function derivedArea(d: number, n: number): number {
   const areaCm2 = barAreaCm2(d);
   if (areaCm2 === undefined || !Number.isFinite(n) || n <= 0) return 0;
-  return Math.round(n * areaCm2 * 1000) / 10;
+  return Math.round(n * areaCm2 * 1000) / 1000;
+}
+
+/**
+ * Площадь n стержней диаметра d по ГОСТ 34028-2016, мм² (для расчёта).
+ * @param d диаметр, мм
+ * @param n количество, шт
+ */
+export function barsAreaMm2(d: number, n: number): number {
+  const areaCm2 = barAreaCm2(d);
+  if (areaCm2 === undefined || !Number.isFinite(n) || n <= 0) return Number.NaN;
+  return n * areaCm2 * 100;
 }
 
 /** Ошибка расчёта в формате результата. */
@@ -285,12 +296,12 @@ export const shear: CalcModule = {
     {
       id: 'asw',
       label: 'Площадь хомутов Asw в сечении',
-      unit: 'мм²',
+      unit: 'см²',
       kind: 'number',
-      default: 100.6,
+      default: 1.006,
       min: 0,
-      max: 100000,
-      step: 0.1,
+      max: 10000,
+      step: 0.01,
       derived: true,
       hint: 'Считается: число срезов × площадь стержня (ГОСТ 34028-2016)',
     },
@@ -326,12 +337,12 @@ export const shear: CalcModule = {
     {
       id: 'asl',
       label: 'Площадь продольной арматуры As',
-      unit: 'мм²',
+      unit: 'см²',
       kind: 'number',
-      default: 981.8,
+      default: 9.818,
       min: 0,
-      max: 1000000,
-      step: 0.1,
+      max: 100000,
+      step: 0.01,
       derived: true,
       hint: 'Считается: количество × площадь стержня (ГОСТ 34028-2016)',
     },
@@ -383,7 +394,7 @@ export const shear: CalcModule = {
     const areaCm2 = barAreaCm2(dsw);
     if (areaCm2 === undefined) return failure('Диаметр хомутов не из сортамента (ГОСТ 34028-2016).');
     if (!Number.isInteger(nsw) || nsw < 1 || nsw > 6) return failure('Количество срезов хомутов — от 1 до 6.');
-    const asw = nsw * areaCm2 * 100; // мм²
+    const asw = barsAreaMm2(dsw, nsw); // мм²
     if (!Number.isFinite(sw) || sw <= 0) return failure('Шаг хомутов sw должен быть положительным.');
     if (!Number.isFinite(q1Tm) || q1Tm < 0) return failure('Нагрузка q1 не может быть отрицательной.');
     if (!Number.isFinite(qTon) || qTon < 0) return failure('Поперечная сила Q не может быть отрицательной.');
@@ -405,7 +416,7 @@ export const shear: CalcModule = {
 
     // Хомуты, учитываемые в моментной проверке
     const qswEff = result.stirrupsIgnored ? 0 : result.qsw;
-    const asLong = derivedArea(ds, ns); // мм²
+    const asLong = barsAreaMm2(ds, ns); // мм²
     const nsForce = rsClass * asLong; // Н, Ns = Rs·As
     let zs = h0 - nsForce / (2 * concrete.rb * b); // мм, СП 63 п. 8.1.35
     if (!(zs > 0)) {
@@ -494,7 +505,7 @@ export const shear: CalcModule = {
         rows: [
           { label: 'Qb — поперечная сила от бетона', value: nToTon(result.qb), unit: 'тс', formula: 'Mb / c', digits: 2 },
           { label: 'Qsw — поперечная сила от хомутов', value: nToTon(result.qswForce), unit: 'тс', formula: '0,75·qsw·c0', digits: 2 },
-          { label: 'Asw — площадь хомутов', value: asw, unit: 'мм²', formula: `${nsw}Ø${fmtNumber(dsw, 0)}`, digits: 1 },
+          { label: 'Asw — площадь хомутов', value: asw / 100, unit: 'см²', formula: `${nsw}Ø${fmtNumber(dsw, 0)}`, digits: 3 },
           { label: 'qsw — интенсивность хомутов', value: result.qsw, unit: 'Н/мм', formula: 'Rsw·Asw / sw', digits: 1 },
           { label: 'Mb', value: result.mb / 1e6, unit: 'кН·м', formula: '1,5·Rbt·b·h0²', digits: 2 },
           { label: 'c — длина проекции', value: result.c, unit: 'мм', formula: 'по п. 8.1.33', digits: 0 },
@@ -508,6 +519,7 @@ export const shear: CalcModule = {
           { label: 'Ms — момент от продольной арматуры', value: nmmToTm(moments.ms), unit: 'тс·м', formula: 'Ns·zs', digits: 2 },
           { label: 'Msw — момент от хомутов', value: nmmToTm(moments.msw), unit: 'тс·м', formula: '0,5·qsw·c²', digits: 2 },
           { label: 'M — момент в сечении при c = 2h0', value: nmmToTm(moments.mSection), unit: 'тс·м', formula: 'Qmax·c − q1·c²/2', digits: 2 },
+          { label: 'As — площадь продольной арматуры', value: asLong / 100, unit: 'см²', formula: `${ns}Ø${fmtNumber(ds, 0)}`, digits: 3 },
           { label: 'Ns — усилие в продольной арматуре', value: nToTon(nsForce), unit: 'тс', formula: 'Rs·As', digits: 2 },
           { label: 'zs — плечо внутренней пары', value: zs, unit: 'мм', formula: 'h0 − Ns/(2·Rb·b)', digits: 1 },
           { label: 'c — длина проекции (2h0)', value: moments.c, unit: 'мм', formula: '2·h0', digits: 0 },
