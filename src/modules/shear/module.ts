@@ -32,6 +32,9 @@ export const N_PER_TON = 9806.65;
 /** 1 тс/м = 9,80665 Н/мм. */
 const N_PER_MM_PER_TON_PER_M = 9.80665;
 
+/** Перевод интенсивности хомутов: 1 Н/мм = 1,01972 кгс/см. */
+export const N_MM_PER_KGS_CM = 1 / 0.980665;
+
 /** Бетон: Rb и Rbt, МПа — табл. 6.8 СП 63.13330. */
 const CONCRETE: Readonly<Record<string, { readonly rb: number; readonly rbt: number }>> = {
   B15: { rb: 8.5, rbt: 0.75 },
@@ -460,7 +463,7 @@ export const shear: CalcModule = {
     }
     if (result.stirrupsIgnored) {
       warnings.push(
-        `Интенсивность хомутов qsw = ${fmtNumber(result.qsw, 1)} Н/мм меньше 0,25·Rbt·b = ${fmtNumber(0.25 * concrete.rbt * b, 1)} Н/мм: по СП 63 хомуты в расчёте не учитываются (Qsw = 0).`,
+        `Интенсивность хомутов qsw = ${fmtNumber(result.qsw * N_MM_PER_KGS_CM, 1)} кгс/см меньше 0,25·Rbt·b = ${fmtNumber(0.25 * concrete.rbt * b * N_MM_PER_KGS_CM, 1)} кгс/см: по СП 63 хомуты в расчёте не учитываются (Qsw = 0).`,
       );
     }
     if (sw > result.swMax) {
@@ -526,7 +529,7 @@ export const shear: CalcModule = {
           { label: 'Qb — поперечная сила от бетона', value: nToTon(result.qb), unit: 'тс', formula: 'Mb / c', digits: 2 },
           { label: 'Qsw — поперечная сила от хомутов', value: nToTon(result.qswForce), unit: 'тс', formula: '0,75·qsw·c0', digits: 2 },
           { label: 'Asw — площадь хомутов', value: asw / 100, unit: 'см²', formula: `${nsw}Ø${fmtNumber(dsw, 0)}`, digits: 3 },
-          { label: 'qsw — интенсивность хомутов', value: result.qsw, unit: 'Н/мм', formula: 'Rsw·Asw / sw', digits: 1 },
+          { label: 'qsw — интенсивность хомутов', value: result.qsw * N_MM_PER_KGS_CM, unit: 'кгс/см', formula: 'Rsw·Asw / sw', digits: 1 },
           { label: 'Mb', value: result.mb / 1e6, unit: 'кН·м', formula: '1,5·Rbt·b·h0²', digits: 2 },
           { label: 'c — длина проекции', value: result.c, unit: 'мм', formula: 'по п. 8.1.33', digits: 0 },
           { label: 'c0 — расчётная длина', value: result.c0, unit: 'мм', formula: 'min(c; 2h0)', digits: 0 },
@@ -586,7 +589,7 @@ export const shear: CalcModule = {
         'Qb принимается в пределах от 0,5·Rbt·b·h0 до 2,5·Rbt·b·h0; хомуты учитываются, если qsw ≥ 0,25·Rbt·b. При 0 срезов хомутов нет: qsw = 0, Qsw = 0, Msw = 0.',
         'Наклонное сечение на действие момента: M ≤ Ms + Msw, Ms = Rs·As·zs, zs = h0 − Ns/(2·Rb·b), Msw = 0,5·qsw·c², c = 2h0, M — момент в нормальном сечении на расстоянии c от опоры (СП 63.13330.2018, п. 8.1.35, допускаемый вариант).',
         'Уменьшение Ns из-за отсутствия анкеров (п. 8.1.35, пособие 3.2.32) и приварка поперечных стержней в этой проверке не учитываются: принято полное Rs·As.',
-        'Единицы: силы — тс, распределённая нагрузка — тс/м, момент Mb — кН·м; 1 тс = 9,80665 кН.',
+        'Единицы: силы — тс, распределённая нагрузка — тс/м, момент Mb — кН·м, интенсивность хомутов qsw — кгс/см; 1 тс = 9,80665 кН, 1 Н/мм = 1,01972 кгс/см.',
         'Рабочая высота h0 = h − a, где a — расстояние от нижней грани до центра тяжести растянутой арматуры.',
       ],
       groups,

@@ -242,13 +242,13 @@ describe('модуль: расчёт в тс', () => {
 
     expect(result.ok).toBe(true);
     expect(row('Прочность по наклонному сечению', v)?.value).toBe('обеспечена');
-    expect(rowNumber('qsw — интенсивность хомутов', v)).toBeCloseTo(114.0, 0);
+    expect(rowNumber('qsw — интенсивность хомутов', v)).toBeCloseTo(116.2, 0);
   });
 
-  it('результат и составляющие с единицами тс, Н/мм, кН·м', () => {
+  it('результат и составляющие с единицами тс, кгс/см, кН·м', () => {
     const v = values();
     expect(row('Qb — поперечная сила от бетона', v)?.unit).toBe('тс');
-    expect(row('qsw — интенсивность хомутов', v)?.unit).toBe('Н/мм');
+    expect(row('qsw — интенсивность хомутов', v)?.unit).toBe('кгс/см');
     expect(row('Mb', v)?.unit).toBe('кН·м');
     expect(row('Asw — площадь хомутов', v)?.unit).toBe('см²');
     expect(rowNumber('Asw — площадь хомутов', v)).toBeCloseTo(1.006, 2);
@@ -272,7 +272,9 @@ describe('отказы и предупреждения', () => {
     const v = values({ dsw: '6', nsw: '1', sw: 600 });
     const result = shear.compute(v);
 
-    expect(rowNumber('qsw — интенсивность хомутов', v)).toBeCloseTo(14.2, 1);
+    expect(rowNumber('qsw — интенсивность хомутов', v)).toBeCloseTo(14.4, 1);
+    expect(result.warnings.join(' ')).toContain('кгс/см');
+    expect(result.warnings.join(' ')).not.toContain('Н/мм');
     expect(result.warnings.join(' ')).toContain('0,25·Rbt·b');
     expect(rowNumber('Qsw — поперечная сила от хомутов', v)).toBe(0);
   });
