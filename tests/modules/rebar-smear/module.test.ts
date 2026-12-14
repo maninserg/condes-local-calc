@@ -268,7 +268,7 @@ describe('rebarSmear.compute', () => {
       .compute({ l1: 1, l2: 1, l3: 1, a1: 2, a2: 2, a3: 2 })
       .notes.join(' ');
 
-    expect(notes).toContain('подготовка расчётной схемы');
+    expect(notes).toContain('результатам расчётной схемы');
     expect(notes).toContain('взвешена по длине');
   });
 
