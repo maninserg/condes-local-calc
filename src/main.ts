@@ -103,7 +103,7 @@ function render(route: Route): void {
     }
   }
 
-  window.scrollTo(0, 0);
+  if (typeof window.scrollTo === 'function') window.scrollTo(0, 0);
 }
 
 router.start(render);

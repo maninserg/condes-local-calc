@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import { createField, createFields } from '../../src/ui/fields';
+import type { ParamDef } from '../../src/core/types';
+
+const numberParam: ParamDef = {
+  id: 'b',
+  label: 'Ширина',
+  unit: 'мм',
+  kind: 'number',
+  default: 300,
+  min: 50,
+  max: 600,
+  step: 10,
+  hint: 'Ширина сечения',
+};
+
+const selectParam: ParamDef = {
+  id: 'grade',
+  label: 'Класс бетона',
+  kind: 'select',
+  default: 'B25',
+  options: [
+    { value: 'B25', label: 'B25' },
+    { value: 'B30', label: 'B30' },
+  ],
+};
+
+const textParam: ParamDef = {
+  id: 'name',
+  label: 'Объект',
+  kind: 'text',
+  default: 'ЖК Северный',
+};
+
+describe('createField', () => {
+  it('строит числовое поле с ограничениями и подписью', () => {
+    const field = createField(numberParam);
+    const input = field.element.querySelector('input');
+
+    expect(input?.type).toBe('number');
+    expect(input?.min).toBe('50');
+    expect(input?.max).toBe('600');
+    expect(input?.step).toBe('10');
+    expect(input?.value).toBe('300');
+    expect(field.element.textContent).toContain('Ширина');
+    expect(field.element.textContent).toContain('мм');
+    expect(field.element.textContent).toContain('Ширина сечения');
+  });
+
+  it('читает числовое значение', () => {
+    const field = createField(numberParam, 250);
+    expect(field.read()).toBe(250);
+  });
+
+  it('читает введённое число из поля', () => {
+    const field = createField(numberParam);
+    const input = field.element.querySelector('input');
+    if (!input) throw new Error('нет ввода');
+    input.value = '120';
+    expect(field.read()).toBe(120);
+  });
+
+  it('показывает и снимает ошибку', () => {
+    const field = createField(numberParam);
+    const wrapper = field.element;
+
+    field.setError('не меньше 50');
+    expect(wrapper.classList.contains('field--error')).toBe(true);
+    expect(wrapper.querySelector('.field__error')?.textContent).toBe('не меньше 50');
+    expect(wrapper.querySelector<HTMLElement>('.field__error')?.hidden).toBe(false);
+
+    field.setError(null);
+    expect(wrapper.classList.contains('field--error')).toBe(false);
+    expect(wrapper.querySelector<HTMLElement>('.field__error')?.hidden).toBe(true);
+  });
+
+  it('строит список с вариантами выбора', () => {
+    const field = createField(selectParam);
+    const select = field.element.querySelector('select');
+    const options = select?.querySelectorAll('option');
+
+    expect(select?.value).toBe('B25');
+    expect(options).toHaveLength(2);
+    expect(field.read()).toBe('B25');
+  });
+
+  it('читает выбранный вариант', () => {
+    const field = createField(selectParam);
+    const select = field.element.querySelector('select');
+    if (!select) throw new Error('нет списка');
+    select.value = 'B30';
+    expect(field.read()).toBe('B30');
+  });
+
+  it('строит текстовое поле', () => {
+    const field = createField(textParam);
+    const input = field.element.querySelector('input');
+    expect(input?.type).toBe('text');
+    expect(field.read()).toBe('ЖК Северный');
+  });
+});
+
+describe('createFields', () => {
+  const params = [numberParam, selectParam, textParam];
+
+  it('строит поле на каждый параметр', () => {
+    const fields = createFields(params);
+    expect(fields.controls.size).toBe(3);
+    expect(fields.element.querySelectorAll('.field')).toHaveLength(3);
+  });
+
+  it('собирает значения всех полей', () => {
+    const fields = createFields(params);
+    expect(fields.read()).toEqual({ b: 300, grade: 'B25', name: 'ЖК Северный' });
+  });
+
+  it('восстанавливает ранее введённые значения', () => {
+    const fields = createFields(params, { b: 500, grade: 'B30', name: 'Дом' });
+    expect(fields.read()).toEqual({ b: 500, grade: 'B30', name: 'Дом' });
+  });
+
+  it('показывает ошибки по идентификаторам параметров', () => {
+    const fields = createFields(params);
+    fields.setErrors({ b: 'не меньше 50' });
+
+    const bField = fields.controls.get('b');
+    expect(bField?.element.classList.contains('field--error')).toBe(true);
+    expect(fields.controls.get('grade')?.element.classList.contains('field--error')).toBe(false);
+  });
+
+  it('снимает все ошибки', () => {
+    const fields = createFields(params);
+    fields.setErrors({ b: 'ошибка', grade: 'ошибка' });
+    fields.clearErrors();
+
+    for (const control of fields.controls.values()) {
+      expect(control.element.classList.contains('field--error')).toBe(false);
+    }
+  });
+});

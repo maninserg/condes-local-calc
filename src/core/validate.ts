@@ -32,6 +32,9 @@ export interface ValidationResult {
 export function validateValue(def: ParamDef, raw: ParamValue): ValidationIssue | null {
   switch (def.kind) {
     case 'number': {
+      if (typeof raw === 'string' && raw.trim() === '') {
+        return { paramId: def.id, message: `«${def.label}»: введите число` };
+      }
       const value = typeof raw === 'number' ? raw : Number(String(raw).replace(',', '.'));
       if (!Number.isFinite(value)) {
         return { paramId: def.id, message: `«${def.label}»: введите число` };

@@ -115,17 +115,22 @@ export function renderCard(row: ResultRow, key = false): HTMLElement {
   label.className = 'card__label';
   label.textContent = row.label;
 
-  const value = document.createElement('div');
+  const measure = document.createElement('div');
+  measure.className = 'card__measure';
+
+  const value = document.createElement('span');
   value.className = 'card__value';
-  value.append(document.createTextNode(fmtValue(row.value, row.digits ?? 1)));
+  value.textContent = fmtValue(row.value, row.digits ?? 1);
+  measure.append(value);
+
   if (row.unit) {
     const unit = document.createElement('span');
     unit.className = 'card__unit';
     unit.textContent = row.unit;
-    value.append(unit);
+    measure.append(unit);
   }
 
-  card.append(label, value);
+  card.append(label, measure);
 
   if (row.formula) {
     const formula = document.createElement('div');

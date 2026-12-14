@@ -37,11 +37,11 @@ export function logoSvg(options: LogoOptions = {}): string {
 
   return `<svg class="logo" viewBox="0 0 96 96" width="${size}" height="${size}" ${a11y} xmlns="http://www.w3.org/2000/svg">
   <g fill="none" stroke="${ink}" stroke-linecap="square" stroke-linejoin="miter">
-    <path d="M16 78V34h64v44" stroke-width="3"/>
-    <path d="M12 34L48 14l36 20" stroke-width="3"/>
-    <path d="M10 80h76" stroke-width="4"/>
+    <path d="M10 40L48 12l38 28" stroke-width="3"/>
+    <path d="M20 40v40M76 40v40" stroke-width="3"/>
+    <path d="M14 82h68" stroke-width="4"/>
   </g>
-  <path d="M62 40H40l16 15-16 15h24" fill="none" stroke="${accent}" stroke-width="7" stroke-linecap="square" stroke-linejoin="miter"/>
+  <path d="M66 44H40l18 17-18 17h28" fill="none" stroke="${accent}" stroke-width="9" stroke-linecap="square" stroke-linejoin="miter"/>
 </svg>`;
 }
 

@@ -26,7 +26,7 @@ export function parseRoute(hash: string): Route {
 
   if (head === 'calc' && id !== undefined) return { kind: 'calc', id: decodeURIComponent(id) };
   if (head === 'report' && id !== undefined) return { kind: 'report', id: decodeURIComponent(id) };
-  return { kind: 'notfound', path: clean };
+  return { kind: 'notfound', path: clean.replace(/^\/+/, '') };
 }
 
 /**
