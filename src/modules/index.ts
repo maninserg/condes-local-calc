@@ -1,0 +1,28 @@
+/**
+ * Сборка реестра: разделы и модули расчётов.
+ *
+ * Чтобы добавить расчёт, достаточно создать модуль в `src/modules/<id>/module.ts`
+ * и зарегистрировать его здесь одним вызовом. Главная страница, маршруты,
+ * авто-пересчёт, отчёт и сводная документация подхватят его сами.
+ */
+
+import { CalcRegistry } from '../core/registry';
+import { SECTIONS } from '../core/sections';
+import type { CalcModule } from '../core/types';
+
+/**
+ * Модули расчётов сайта.
+ * Пока пуст: каркас собран раньше расчётов, модули добавляются отдельными файлами.
+ */
+export const MODULES: readonly CalcModule[] = [];
+
+/**
+ * Создаёт реестр с разделами и зарегистрированными модулями.
+ * @returns готовый реестр для страниц и документации
+ */
+export function createRegistry(): CalcRegistry {
+  const registry = new CalcRegistry();
+  for (const section of SECTIONS) registry.registerSection(section);
+  for (const module of MODULES) registry.register(module);
+  return registry;
+}
