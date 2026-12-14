@@ -407,7 +407,7 @@ export const ndmBending: CalcModule = {
       derived: true,
       hint: 'Считается по количеству и диаметру (ГОСТ 34028-2016)',
     },
-    { id: 'aTop', label: 'Расстояние до сжатой арматуры a\u2019', unit: 'мм', kind: 'number', default: 30, min: 5, max: 200, step: 5 },
+    { id: 'aTop', label: 'Расстояние до ц.т. сжатой арматуры a\u2019', unit: 'мм', kind: 'number', default: 30, min: 5, max: 200, step: 5 },
     {
       id: 'concrete',
       label: 'Класс бетона',
