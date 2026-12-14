@@ -7,7 +7,6 @@
 
 import type { CalcRegistry } from '../../core/registry';
 import { fmtNumber } from '../../core/format';
-import { heroSvg } from '../../ui/hero';
 import { logoSvg } from '../../ui/logo';
 import { routeToHash } from '../router';
 
@@ -61,7 +60,15 @@ export function renderHome(registry: CalcRegistry): HTMLElement {
 
   const art = document.createElement('div');
   art.className = 'hero__art';
-  art.innerHTML = heroSvg();
+
+  const picture = document.createElement('img');
+  picture.className = 'hero__image';
+  picture.src = './hero-variant1.png';
+  picture.width = 680;
+  picture.height = 496;
+  picture.alt =
+    'Логотип «Локальные расчёты»: башенный кран, каркас здания и знак суммы Σ';
+  art.append(picture);
 
   hero.append(text, art);
   root.append(hero);

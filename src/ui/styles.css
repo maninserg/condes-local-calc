@@ -197,12 +197,14 @@ a {
 .hero__art {
   display: flex;
   justify-content: center;
+  align-items: center;
 }
 
-.hero__art svg {
+.hero__image {
   width: 100%;
+  max-width: 520px;
   height: auto;
-  max-height: 360px;
+  display: block;
 }
 
 /* ---------- кнопки ---------- */

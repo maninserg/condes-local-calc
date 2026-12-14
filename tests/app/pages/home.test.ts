@@ -12,13 +12,16 @@ function emptyRegistry(): CalcRegistry {
 }
 
 describe('renderHome', () => {
-  it('показывает логотип и большую иллюстрацию', () => {
+  it('показывает логотип и большую иллюстрацию из варианта 1', () => {
     const page = renderHome(emptyRegistry());
 
     const hero = page.querySelector('.hero');
     expect(hero).not.toBeNull();
     expect(hero?.querySelector('.hero__mark svg.logo')).not.toBeNull();
-    expect(hero?.querySelector('.hero__art svg')).not.toBeNull();
+
+    const picture = hero?.querySelector<HTMLImageElement>('.hero__image');
+    expect(picture?.getAttribute('src')).toBe('./hero-variant1.png');
+    expect(picture?.getAttribute('alt')).toContain('Σ');
   });
 
   it('выводит заголовок и подзаголовок проекта', () => {
