@@ -15,7 +15,9 @@ import {
   deflection,
   phi1,
   phi2,
+  S_CANTILEVER,
   S_UNIFORM,
+  SUPPORT_OPTIONS,
   ultimateDeflection,
 } from '../../../src/modules/deflection/module';
 import type { ResultRow } from '../../../src/core/types';
@@ -49,8 +51,27 @@ describe('описание модуля', () => {
     expect(deflection.description).toContain('4.5');
   });
 
-  it('коэффициент S для равномерной нагрузки равен 5/48', () => {
+  it('коэффициент S: 5/48 для шарнирной и двух заделок, 1/4 для консоли', () => {
     expect(S_UNIFORM).toBeCloseTo(5 / 48, 6);
+    expect(S_CANTILEVER).toBeCloseTo(1 / 4, 6);
+  });
+
+  it('есть три схемы опирания и верхняя арматура над опорами', () => {
+    const support = deflection.params.find((p) => p.id === 'support');
+    expect(support?.kind).toBe('select');
+    expect(support?.default).toBe('pinned');
+    expect(SUPPORT_OPTIONS.map((o) => o.value)).toEqual(['pinned', 'fixed', 'cantilever']);
+    expect(support?.options?.map((o) => o.label)).toEqual([
+      'Шарнирная (свободно опёртая)',
+      'Заделка с двух сторон',
+      'Консоль слева (заделка)',
+    ]);
+    expect(deflection.params.find((p) => p.id === 'asTopN')?.default).toBe('5');
+    expect(deflection.params.find((p) => p.id === 'asTopD')?.default).toBe('12');
+    const area = values();
+    expect(area.asTop).toBeCloseTo(5 * 1.131, 3);
+    const norm = deflection.normalize?.({ ...area, asTopN: '3', asTopD: '20' });
+    expect(norm?.asTop).toBeCloseTo(3 * 3.142, 3);
   });
 
   it('по умолчанию класс бетона B25, диаметр Ø12, площадь As считается по количеству и диаметру', () => {
@@ -177,6 +198,78 @@ describe('схема к расчёту', () => {
   });
 });
 
+describe('заделка с двух сторон и проверка без трещин', () => {
+  const fixed = { ...values(), support: 'fixed' };
+
+  it('моменты перераспределены: M_sup ≈ 1,742 и M_mid ≈ 1,242 тс·м', () => {
+    expect(rowNumber('Опорный момент M_sup (заделка)', fixed)).toBeCloseTo(1.742, 2);
+    expect(rowNumber('Изгибающий момент M_mid (пролёт)', fixed)).toBeCloseTo(1.242, 2);
+    expect(rowNumber('Изгибающий момент M_mid (пролёт)', fixed) + rowNumber('Опорный момент M_sup (заделка)', fixed)).toBeCloseTo(2.9835, 2);
+    const share = rowNumber('Доля опорного момента M_sup/(q·l²/8)', fixed);
+    expect(share).toBeLessThan(2 / 3);
+    expect(share).toBeGreaterThan(0.5);
+  });
+
+  it('кривизны с трещинами: пролёт ≈ 1,35·10⁻⁶, опора ≈ 3,98·10⁻⁶ 1/мм', () => {
+    expect(rowNumber('Кривизна в середине пролёта (1/r)_mid', fixed)).toBeCloseTo(1.35, 2);
+    expect(rowNumber('Кривизна на опоре (1/r)_sup', fixed)).toBeCloseTo(3.98, 1);
+  });
+
+  it('прогиб с трещинами ≈ 2,08 мм, без трещин ≈ 3,17 мм, принят 3,17 мм', () => {
+    expect(rowNumber('Прогиб с учётом трещин f_cr', fixed)).toBeCloseTo(2.08, 1);
+    expect(rowNumber('Прогиб без учёта трещин f_un', fixed)).toBeCloseTo(3.17, 1);
+    expect(rowNumber('Прогиб f', fixed)).toBeCloseTo(3.17, 1);
+    expect(rowNumber('Приведённый момент инерции Ired', fixed)).toBeCloseTo(80730, -2);
+  });
+
+  it('схема заделки содержит обе заделки и перераспределённые моменты', () => {
+    const svg = deflection.compute(fixed).figures?.[0]?.svg ?? '';
+    expect(svg).toContain('заделка');
+    expect(svg).toContain('M_mid = 1,24 тс·м');
+    expect(svg).toContain('M_sup = 1,74 тс·м');
+    expect(svg).toContain('f_cr = 2,1 мм');
+    expect(svg).toContain('f_un = 3,2 мм');
+    expect(svg).toContain('∫κ dx = 0');
+  });
+
+  it('примечания объясняют перераспределение и проверку без трещин', () => {
+    const notes = deflection.compute(fixed).notes.join(' ');
+    expect(notes).toContain('∫₀^{l/2} κ dx = 0');
+    expect(notes).toContain('(4.38)');
+    expect(notes).toContain('(4.42)');
+    expect(notes).toContain('Ired');
+  });
+});
+
+describe('консоль слева', () => {
+  const cant = { ...values(), support: 'cantilever' };
+
+  it('момент в заделке q·l²/2 = 11,934 тс·м, кривизна по верхней арматуре', () => {
+    expect(rowNumber('Изгибающий момент M (в заделке)', cant)).toBeCloseTo(11.934, 2);
+    expect(rowNumber('Кривизна у заделки (1/r)', cant)).toBeCloseTo(57.49, 1);
+  });
+
+  it('прогиб с трещинами ≈ 517 мм, без трещин ≈ 152 мм, принят 517 мм', () => {
+    expect(rowNumber('Прогиб с учётом трещин f_cr', cant)).toBeCloseTo(517.4, -1);
+    expect(rowNumber('Прогиб без учёта трещин f_un', cant)).toBeCloseTo(152.2, 0);
+    expect(rowNumber('Прогиб f', cant)).toBeCloseTo(517.4, -1);
+    expect(row('Условие f ≤ f_ult', cant)?.value).toBe('не выполняется');
+  });
+
+  it('предельный прогиб консоли — по удвоенному вылету 2·l = 60 мм', () => {
+    expect(rowNumber('Предельный прогиб f_ult', cant)).toBeCloseTo(60, 1);
+    expect(row('Предельный прогиб f_ult', cant)?.formula).toContain('2·l');
+  });
+
+  it('схема консоли содержит заделку, вылет и f = 517,4 мм', () => {
+    const svg = deflection.compute(cant).figures?.[0]?.svg ?? '';
+    expect(svg).toContain('заделка');
+    expect(svg).toContain('(вылет)');
+    expect(svg).toContain('f = 517,4 мм');
+    expect(svg).toContain('f = (1/4)');
+  });
+});
+
 describe('проверка ввода', () => {
   it('некорректные параметры отвергаются', () => {
     expect(deflection.compute(values({ l: 0 })).ok).toBe(false);
@@ -186,6 +279,9 @@ describe('проверка ввода', () => {
     expect(deflection.compute(values({ asD: 7 })).ok).toBe(false);
     expect(deflection.compute(values({ qFull: -1 })).ok).toBe(false);
     expect(deflection.compute(values({ concrete: 'B99' })).ok).toBe(false);
+    expect(deflection.compute(values({ support: 'unknown' })).ok).toBe(false);
+    expect(deflection.compute(values({ asTopN: '0' })).ok).toBe(false);
+    expect(deflection.compute(values({ asTopD: 7 })).ok).toBe(false);
     expect(deflection.compute(values({ duration: 'long', qLong: 0 })).ok).toBe(false);
   });
 });
