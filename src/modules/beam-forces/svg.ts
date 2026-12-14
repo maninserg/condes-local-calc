@@ -90,7 +90,7 @@ export function renderBeamDiagrams(problem: BeamProblem, solution: BeamSolution)
     const x = X(load.x);
     parts.push(arrowDown(x, yB - 34, yB - 4, INK));
     parts.push(
-      `<text x="${x.toFixed(1)}" y="${(yB - 38).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="10" fill="${INK}">P=${fmtNumber(load.p, 1)}</text>`,
+      `<text x="${x.toFixed(1)}" y="${(yB - 38).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="10" fill="${INK}">P=${fmtNumber(load.p, 1)} тс</text>`,
     );
   }
 
@@ -107,7 +107,7 @@ export function renderBeamDiagrams(problem: BeamProblem, solution: BeamSolution)
       parts.push(arrowDown(x, yB - 22, yB - 4, CYAN));
     }
     parts.push(
-      `<text x="${((xa + xb) / 2).toFixed(1)}" y="${(yB - 30).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="10" fill="#0b7f97">q=${fmtNumber(dist.q, 1)} кН/м</text>`,
+      `<text x="${((xa + xb) / 2).toFixed(1)}" y="${(yB - 30).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="10" fill="#0b7f97">q=${fmtNumber(dist.q, 1)} тс/м</text>`,
     );
   }
 
@@ -118,7 +118,7 @@ export function renderBeamDiagrams(problem: BeamProblem, solution: BeamSolution)
 
   parts.push(
     `<line x1="${ML}" y1="${baseM}" x2="${W - MR}" y2="${baseM}" stroke="${LINE}" stroke-width="1"/>`,
-    `<text x="8" y="${baseM + 4}" font-family="${FONT}" font-size="10" fill="${MUTED}">M, кН·м</text>`,
+    `<text x="8" y="${baseM + 4}" font-family="${FONT}" font-size="10" fill="${MUTED}">M, тс·м</text>`,
   );
 
   if (scaleM > 0) {
@@ -151,7 +151,7 @@ export function renderBeamDiagrams(problem: BeamProblem, solution: BeamSolution)
 
   parts.push(
     `<line x1="${ML}" y1="${baseQ}" x2="${W - MR}" y2="${baseQ}" stroke="${LINE}" stroke-width="1"/>`,
-    `<text x="8" y="${baseQ + 4}" font-family="${FONT}" font-size="10" fill="${MUTED}">Q, кН</text>`,
+    `<text x="8" y="${baseQ + 4}" font-family="${FONT}" font-size="10" fill="${MUTED}">Q, тс</text>`,
   );
 
   if (scaleQ > 0) {

@@ -48,7 +48,7 @@ describe('простая балка (шарнир — шарнир)', () => {
     expect(s?.minQ.value).toBeCloseTo(-6, 6);
   });
 
-  it('нагрузка только на левой части [0, 3]: R_B = 1,5 кН, Mmax = 5,0625 кН·м', () => {
+  it('нагрузка только на левой части [0, 3]: R_B = 1,5, Mmax = 5,0625 (усилия в единицах нагрузки)', () => {
     const s = solveBeam(problem({ length: 6, dists: [{ a: 0, b: 3, q: 2 }] }));
 
     expect(s?.reactions.rLeft).toBeCloseTo(4.5, 6);

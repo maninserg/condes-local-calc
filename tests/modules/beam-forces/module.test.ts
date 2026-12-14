@@ -46,7 +46,7 @@ describe('описание модуля', () => {
   });
 });
 
-describe('расчёт по умолчанию: простая балка 6 м, сила 10 кН в середине', () => {
+describe('расчёт по умолчанию: простая балка 6 м, сила 10 тс в середине', () => {
   const v = values();
 
   it('момент и поперечная сила по классике', () => {
@@ -131,8 +131,8 @@ describe('несколько нагрузок одновременно', () => {
   it('эпюра Q на концах равна реакциям, эпюра M замкнута', () => {
     const result = beamForces.compute(v);
     // SVG строится без ошибок и содержит обе эпюры
-    expect(result.figures?.[0]?.svg).toContain('M, кН·м');
-    expect(result.figures?.[0]?.svg).toContain('Q, кН');
+    expect(result.figures?.[0]?.svg).toContain('M, тс·м');
+    expect(result.figures?.[0]?.svg).toContain('Q, тс');
   });
 });
 
@@ -142,7 +142,7 @@ describe('распределённые нагрузки', () => {
     expect(rowNumber('Наибольший |M|', v)).toBeCloseTo(9, 4);
   });
 
-  it('участок от левого края до x2: [0, 3] → Mmax = 5,0625 кН·м', () => {
+  it('участок от левого края до x2: [0, 3] → Mmax = 5,0625 тс·м', () => {
     const v = values({ p1: 0, q: 2, qx1: 0, qx2: 3 });
     expect(rowNumber('Наибольший |M|', v)).toBeCloseTo(5.0625, 4);
   });
@@ -204,6 +204,16 @@ describe('сосредоточенные нагрузки и ввод', () => {
     expect(result.ok).toBe(true);
     expect(rowNumber('Наибольший |M|', v)).toBe(0);
     expect(result.notes.join(' ')).toContain('Нагрузки не заданы');
+  });
+
+  it('все величины выводятся в тс, тс·м и тс/м', () => {
+    const result = beamForces.compute(values({ q: 2 }));
+    const units = result.groups.flatMap((g) => g.rows).map((r) => r.unit).filter(Boolean);
+
+    expect(units).toContain('тс');
+    expect(units).toContain('тс·м');
+    expect(result.groups.flatMap((g) => g.rows).some((r) => r.label === 'Наибольший |M|' && r.unit === 'тс·м')).toBe(true);
+    expect(result.groups.flatMap((g) => g.rows).some((r) => r.label === 'Наибольшая |Q|' && r.unit === 'тс')).toBe(true);
   });
 
   it('поясняет метод и правила знаков', () => {

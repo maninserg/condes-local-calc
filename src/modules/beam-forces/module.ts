@@ -63,16 +63,16 @@ export const beamForces: CalcModule = {
     { id: 'left', label: 'Закрепление слева', kind: 'select', default: 'hinged', options: SUPPORT_OPTIONS },
     { id: 'right', label: 'Закрепление справа', kind: 'select', default: 'hinged', options: SUPPORT_OPTIONS },
 
-    { id: 'p1', label: 'Сила P1', unit: 'кН', kind: 'number', default: 10, min: 0, max: 100000, step: 1, hint: '0 — нагрузка не задана' },
+    { id: 'p1', label: 'Сила P1', unit: 'тс', kind: 'number', default: 10, min: 0, max: 100000, step: 1, hint: '0 — нагрузка не задана' },
     { id: 'x1', label: 'Координата P1 от левой опоры', unit: 'м', kind: 'number', default: 3, min: 0, max: 100, step: 0.1 },
 
-    { id: 'p2', label: 'Сила P2', unit: 'кН', kind: 'number', default: 0, min: 0, max: 100000, step: 1, hint: '0 — нагрузка не задана' },
+    { id: 'p2', label: 'Сила P2', unit: 'тс', kind: 'number', default: 0, min: 0, max: 100000, step: 1, hint: '0 — нагрузка не задана' },
     { id: 'x2', label: 'Координата P2 от левой опоры', unit: 'м', kind: 'number', default: 2, min: 0, max: 100, step: 0.1 },
 
-    { id: 'p3', label: 'Сила P3', unit: 'кН', kind: 'number', default: 0, min: 0, max: 100000, step: 1, hint: '0 — нагрузка не задана' },
+    { id: 'p3', label: 'Сила P3', unit: 'тс', kind: 'number', default: 0, min: 0, max: 100000, step: 1, hint: '0 — нагрузка не задана' },
     { id: 'x3', label: 'Координата P3 от левой опоры', unit: 'м', kind: 'number', default: 4, min: 0, max: 100, step: 0.1 },
 
-    { id: 'q', label: 'Равномерная нагрузка q', unit: 'кН/м', kind: 'number', default: 0, min: 0, max: 10000, step: 0.5, hint: '0 — нагрузка не задана' },
+    { id: 'q', label: 'Равномерная нагрузка q', unit: 'тс/м', kind: 'number', default: 0, min: 0, max: 10000, step: 0.5, hint: '0 — нагрузка не задана' },
     { id: 'qx1', label: 'Начало участка x1 от левой опоры', unit: 'м', kind: 'number', default: 0, min: 0, max: 100, step: 0.1 },
     { id: 'qx2', label: 'Конец участка x2 от левой опоры', unit: 'м', kind: 'number', default: 6, min: 0, max: 100, step: 0.1, hint: 'Вся длина: x1 = 0, x2 = L' },
   ],
@@ -146,6 +146,7 @@ export const beamForces: CalcModule = {
       'Эпюра M отложена со стороны растянутых волокон: положительный момент (растянут низ) — вниз от оси, отрицательный (растянут верх) — вверх.',
       'Q положительна, если левая часть балки стремится сдвинуться вверх относительно правой.',
       'Нагрузки положительны вниз; распределённая нагрузка действует на участке от x1 до x2 (вся балка: x1 = 0, x2 = L).',
+      'Единицы: силы и реакции — тс, распределённая нагрузка — тс/м, моменты — тс·м (1 тс = 9,81 кН).',
     ];
     if (points.length === 0 && dists.length === 0) {
       notes.unshift('Нагрузки не заданы — эпюры нулевые.');
@@ -153,16 +154,16 @@ export const beamForces: CalcModule = {
 
     const rowsReactions = [
       ...(leftRaw !== 'free'
-        ? [{ label: 'Реакция слева RA', value: reactions.rLeft, unit: 'кН', digits: 2, formula: 'вверх +' }]
+        ? [{ label: 'Реакция слева RA', value: reactions.rLeft, unit: 'тс', digits: 2, formula: 'вверх +' }]
         : []),
       ...(leftRaw === 'rigid'
-        ? [{ label: 'Опорный момент слева MA', value: reactions.mLeft, unit: 'кН·м', digits: 2, formula: 'против часовой +' }]
+        ? [{ label: 'Опорный момент слева MA', value: reactions.mLeft, unit: 'тс·м', digits: 2, formula: 'против часовой +' }]
         : []),
       ...(rightRaw !== 'free'
-        ? [{ label: 'Реакция справа RB', value: reactions.rRight, unit: 'кН', digits: 2, formula: 'вверх +' }]
+        ? [{ label: 'Реакция справа RB', value: reactions.rRight, unit: 'тс', digits: 2, formula: 'вверх +' }]
         : []),
       ...(rightRaw === 'rigid'
-        ? [{ label: 'Опорный момент справа MB', value: reactions.mRight, unit: 'кН·м', digits: 2, formula: 'против часовой +' }]
+        ? [{ label: 'Опорный момент справа MB', value: reactions.mRight, unit: 'тс·м', digits: 2, formula: 'против часовой +' }]
         : []),
     ];
 
@@ -175,7 +176,7 @@ export const beamForces: CalcModule = {
           {
             label: 'Наибольший |M|',
             value: Math.abs(solution.maxAbsM.value),
-            unit: 'кН·м',
+            unit: 'тс·м',
             formula: `x = ${fmtNumber(solution.maxAbsM.x, 2)} м`,
             emphasis: true,
             digits: 2,
@@ -183,7 +184,7 @@ export const beamForces: CalcModule = {
           {
             label: 'Наибольшая |Q|',
             value: maxAbsQ,
-            unit: 'кН',
+            unit: 'тс',
             formula: `x = ${fmtNumber(Math.abs(solution.maxQ.value) >= Math.abs(solution.minQ.value) ? solution.maxQ.x : solution.minQ.x, 2)} м`,
             emphasis: true,
             digits: 2,
@@ -197,14 +198,14 @@ export const beamForces: CalcModule = {
           {
             label: 'Mmax (растянут низ)',
             value: solution.maxM.value,
-            unit: 'кН·м',
+            unit: 'тс·м',
             formula: `x = ${fmtNumber(solution.maxM.x, 2)} м`,
             digits: 2,
           },
           {
             label: 'Mmin (растянут верх)',
             value: solution.minM.value,
-            unit: 'кН·м',
+            unit: 'тс·м',
             formula: `x = ${fmtNumber(solution.minM.x, 2)} м`,
             digits: 2,
           },
@@ -216,14 +217,14 @@ export const beamForces: CalcModule = {
           {
             label: 'Qmax',
             value: solution.maxQ.value,
-            unit: 'кН',
+            unit: 'тс',
             formula: `x = ${fmtNumber(solution.maxQ.x, 2)} м`,
             digits: 2,
           },
           {
             label: 'Qmin',
             value: solution.minQ.value,
-            unit: 'кН',
+            unit: 'тс',
             formula: `x = ${fmtNumber(solution.minQ.x, 2)} м`,
             digits: 2,
           },
