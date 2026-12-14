@@ -99,7 +99,7 @@ describe('описание модуля', () => {
     expect(dsw?.options?.map((option) => option.value)).toContain('8');
     expect(dsw?.options?.map((option) => option.value)).toContain('40');
     expect(nsw?.default).toBe('2');
-    expect(nsw?.options?.map((option) => option.value)).toEqual(['1', '2', '3', '4', '5', '6']);
+    expect(nsw?.options?.map((option) => option.value)).toEqual(['0', '1', '2', '3', '4', '5', '6']);
     expect(asw?.derived).toBe(true);
     expect(asw?.unit).toBe('см²');
     expect(asw?.default).toBeCloseTo(1.006, 3);
@@ -265,7 +265,7 @@ describe('отказы и предупреждения', () => {
     expect(shear.compute(values({ b: 0 })).ok).toBe(false);
     expect(shear.compute(values({ h0: -1 })).ok).toBe(false);
     expect(shear.compute(values({ dsw: '7' })).ok).toBe(false);
-    expect(shear.compute(values({ dsw: '8', nsw: '0' })).ok).toBe(false);
+
     expect(shear.compute(values({ sw: 0 })).ok).toBe(false);
     expect(shear.compute(values({ q1: -1 })).ok).toBe(false);
     expect(shear.compute(values({ q: -1 })).ok).toBe(false);
@@ -373,6 +373,16 @@ describe('наклонное сечение на действие момента
     expect(shear.compute(values({ ds: '7' })).ok).toBe(false);
     expect(shear.compute(values({ ns: '11' })).ok).toBe(false);
     expect(shear.compute(values({ rs: 'A999' })).ok).toBe(false);
+  });
+
+  it('0 срезов хомутов — хомутов нет: Asw = 0, Qsw = 0, предупреждение', () => {
+    const v = values({ nsw: '0' });
+    const result = shear.compute(v);
+
+    expect(result.ok).toBe(true);
+    expect(Number(shear.normalize?.({ dsw: '8', nsw: '0' })?.asw)).toBe(0);
+    expect(rowNumber('Qsw — поперечная сила от хомутов', v)).toBe(0);
+    expect(result.warnings.join(' ')).toContain('0,25·Rbt·b');
   });
 
   it('поясняет моментную проверку в примечаниях', () => {

@@ -168,7 +168,7 @@ export const STIRRUP_DIAMETERS = BAR_SIZES.map((size) => size.d);
 const LONG_BARS_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ value: String(n), label: String(n) }));
 
 /** Варианты количества срезов хомутов в сечении. */
-const SECTIONS_OPTIONS = [1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: String(n) }));
+const SECTIONS_OPTIONS = [0, 1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: String(n) }));
 
 /** Читает числовой параметр. */
 function toNumber(values: ParamValues, id: string): number {
@@ -239,7 +239,7 @@ function derivedArea(d: number, n: number): number {
  */
 export function barsAreaMm2(d: number, n: number): number {
   const areaCm2 = barAreaCm2(d);
-  if (areaCm2 === undefined || !Number.isFinite(n) || n <= 0) return Number.NaN;
+  if (areaCm2 === undefined || !Number.isFinite(n) || n < 0) return Number.NaN;
   return n * areaCm2 * 100;
 }
 
@@ -292,6 +292,7 @@ export const shear: CalcModule = {
       kind: 'select',
       default: '2',
       options: SECTIONS_OPTIONS,
+      hint: '0 — без хомутов',
     },
     {
       id: 'asw',
@@ -393,7 +394,7 @@ export const shear: CalcModule = {
     }
     const areaCm2 = barAreaCm2(dsw);
     if (areaCm2 === undefined) return failure('Диаметр хомутов не из сортамента (ГОСТ 34028-2016).');
-    if (!Number.isInteger(nsw) || nsw < 1 || nsw > 6) return failure('Количество срезов хомутов — от 1 до 6.');
+    if (!Number.isInteger(nsw) || nsw < 0 || nsw > 6) return failure('Количество срезов хомутов — от 0 до 6 (0 — без хомутов).');
     const asw = barsAreaMm2(dsw, nsw); // мм²
     if (!Number.isFinite(sw) || sw <= 0) return failure('Шаг хомутов sw должен быть положительным.');
     if (!Number.isFinite(q1Tm) || q1Tm < 0) return failure('Нагрузка q1 не может быть отрицательной.');
@@ -542,7 +543,7 @@ export const shear: CalcModule = {
         'Полоса между наклонными сечениями: Q ≤ 0,3·Rb·b·h0 (СП 63.13330.2018, п. 8.1.32).',
         'Наклонное сечение: Q ≤ Qb + Qsw, Qb = Mb/c, Mb = 1,5·Rbt·b·h0², Qsw = 0,75·qsw·c0, qsw = Rsw·Asw/sw (п. 8.1.33).',
         'При равномерной нагрузке c = √(Mb/q1); при qsw/(Rbt·b) > 2 — c = √(Mb/(0,75·qsw + q1)); c0 = min(c; 2h0); Q = Qmax − q1·c (пособие к СП 63, п. 3.2.19).',
-        'Qb принимается в пределах от 0,5·Rbt·b·h0 до 2,5·Rbt·b·h0; хомуты учитываются, если qsw ≥ 0,25·Rbt·b.',
+        'Qb принимается в пределах от 0,5·Rbt·b·h0 до 2,5·Rbt·b·h0; хомуты учитываются, если qsw ≥ 0,25·Rbt·b. При 0 срезов хомутов нет: qsw = 0, Qsw = 0, Msw = 0.',
         'Наклонное сечение на действие момента: M ≤ Ms + Msw, Ms = Rs·As·zs, zs = h0 − Ns/(2·Rb·b), Msw = 0,5·qsw·c², c = 2h0, M — момент в нормальном сечении на расстоянии c от опоры (СП 63.13330.2018, п. 8.1.35, допускаемый вариант).',
         'Уменьшение Ns из-за отсутствия анкеров (п. 8.1.35, пособие 3.2.32) и приварка поперечных стержней в этой проверке не учитываются: принято полное Rs·As.',
         'Единицы: силы — тс, распределённая нагрузка — тс/м, момент Mb — кН·м; 1 тс = 9,80665 кН.',
