@@ -140,7 +140,8 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
       if (target === undefined) continue;
       const differs = String(target) !== String(entered[id]);
       if (differs) control.setValue(target);
-      control.setDisabled(differs);
+      // Производное поле (derived) всегда вычисляется модулем и не редактируется.
+      control.setDisabled(control.def.derived === true || differs);
     }
 
     saveValues(module.id, values);

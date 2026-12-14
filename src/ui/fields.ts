@@ -63,6 +63,11 @@ export function createField(def: ParamDef, initial?: ParamValue): FieldControl {
   control.id = `param-${def.id}`;
   label.htmlFor = control.id;
 
+  if (def.derived) {
+    control.disabled = true;
+    wrapper.classList.add('field--derived');
+  }
+
   wrapper.append(label, control);
 
   if (def.hint) {

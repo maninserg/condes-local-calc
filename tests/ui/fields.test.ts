@@ -172,3 +172,18 @@ describe('setValue и setDisabled', () => {
     expect(field.read()).toBe('B30');
   });
 });
+
+describe('производное поле (derived)', () => {
+  it('создаётся заблокированным и помеченным', () => {
+    const field = createField({ ...numberParam, id: 'derivedField', derived: true });
+
+    expect(field.element.querySelector('input')?.disabled).toBe(true);
+    expect(field.element.classList.contains('field--derived')).toBe(true);
+  });
+
+  it('обычное поле не помечается', () => {
+    const field = createField(numberParam);
+    expect(field.element.classList.contains('field--derived')).toBe(false);
+    expect(field.element.querySelector('input')?.disabled).toBe(false);
+  });
+});

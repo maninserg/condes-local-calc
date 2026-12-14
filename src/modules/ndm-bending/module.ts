@@ -359,6 +359,18 @@ export const ndmBending: CalcModule = {
       options: DIAMETERS.map((d) => ({ value: String(d), label: `Ø${d}` })),
     },
     {
+      id: 'asArea',
+      label: 'Площадь растянутой арматуры As',
+      unit: 'мм²',
+      kind: 'number',
+      default: 942.6,
+      min: 0,
+      max: 1000000,
+      step: 1,
+      derived: true,
+      hint: 'Считается по количеству и диаметру (ГОСТ 34028-2016)',
+    },
+    {
       id: 'asTopN',
       label: 'Количество стержней сжатой арматуры',
       kind: 'select',
@@ -372,6 +384,18 @@ export const ndmBending: CalcModule = {
       kind: 'select',
       default: '12',
       options: DIAMETERS.map((d) => ({ value: String(d), label: `Ø${d}` })),
+    },
+    {
+      id: 'asTopArea',
+      label: 'Площадь сжатой арматуры A’s',
+      unit: 'мм²',
+      kind: 'number',
+      default: 0,
+      min: 0,
+      max: 1000000,
+      step: 1,
+      derived: true,
+      hint: 'Считается по количеству и диаметру (ГОСТ 34028-2016)',
     },
     { id: 'aTop', label: 'Расстояние до сжатой арматуры a\u2019', unit: 'мм', kind: 'number', default: 30, min: 5, max: 200, step: 5 },
     {
@@ -400,6 +424,25 @@ export const ndmBending: CalcModule = {
     },
     { id: 'moment', label: 'Момент для проверки M (0 — не проверять)', unit: 'кН·м', kind: 'number', default: 0, min: 0, max: 100000, step: 1 },
   ],
+
+  /**
+   * Считает производные поля площадей по количеству и диаметру стержней.
+   * @param values значения из формы
+   */
+  normalize(values: ParamValues): ParamValues {
+    const next: ParamValues = { ...values };
+    const asN = toNumber(next, 'asN');
+    const asD = toNumber(next, 'asD');
+    const asTopN = toNumber(next, 'asTopN');
+    const asTopD = toNumber(next, 'asTopD');
+
+    const round1 = (v: number): number => Math.round(v * 10) / 10;
+    const bottom = asN >= 1 ? barsArea(asD, asN) : Number.NaN;
+    next.asArea = Number.isFinite(bottom) ? round1(bottom) : 0;
+    const top = asTopN > 0 ? barsArea(asTopD, asTopN) : 0;
+    next.asTopArea = Number.isFinite(top) ? round1(top) : 0;
+    return next;
+  },
 
   /**
    * Выполняет расчёт по НДМ.

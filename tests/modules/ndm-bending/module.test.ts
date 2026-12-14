@@ -411,3 +411,40 @@ describe('армирование задаётся количеством и ди
     expect(ndmBending.compute(EX22).notes.join(' ')).toContain('ГОСТ 34028-2016');
   });
 });
+
+describe('производные поля площадей', () => {
+  it('стоят сразу после диаметров и помечены derived', () => {
+    const ids = ndmBending.params.map((param) => param.id);
+
+    expect(ids.indexOf('asArea')).toBe(ids.indexOf('asD') + 1);
+    expect(ids.indexOf('asTopArea')).toBe(ids.indexOf('asTopD') + 1);
+    expect(ndmBending.params.find((param) => param.id === 'asArea')?.derived).toBe(true);
+    expect(ndmBending.params.find((param) => param.id === 'asTopArea')?.derived).toBe(true);
+  });
+
+  it('normalize считает площади: 6Ø32 + 3Ø12 → 4825,8 и 339,3 мм²', () => {
+    const next = ndmBending.normalize?.(EX22);
+
+    expect(Number(next?.asArea)).toBeCloseTo(4825.8, 1);
+    expect(Number(next?.asTopArea)).toBeCloseTo(339.3, 1);
+  });
+
+  it('normalize считает 3Ø32 без сжатой арматуры: 2412,9 и 0', () => {
+    const next = ndmBending.normalize?.(EX21);
+
+    expect(Number(next?.asArea)).toBeCloseTo(2412.9, 1);
+    expect(Number(next?.asTopArea)).toBe(0);
+  });
+
+  it('при нулевом количестве растянутых стержней площадь 0', () => {
+    const next = ndmBending.normalize?.({ ...EX22, asN: '0' });
+    expect(Number(next?.asArea)).toBe(0);
+  });
+
+  it('normalize не меняет исходный объект', () => {
+    const values = { ...EX22, asArea: 1, asTopArea: 1 };
+    ndmBending.normalize?.(values);
+
+    expect(values.asArea).toBe(1);
+  });
+});

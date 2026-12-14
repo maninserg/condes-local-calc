@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderCalcPage } from '../../../src/app/pages/calc';
 import { sampleModule } from '../../fixtures/sample-module';
 import { rebarSmear } from '../../../src/modules/rebar-smear/module';
+import { ndmBending } from '../../../src/modules/ndm-bending/module';
 
 /** Вводит значение в поле и сообщает странице об изменении. */
 function type(page: HTMLElement, id: string, value: string): void {
@@ -194,5 +195,57 @@ describe('renderCalcPage с модулем размазывания', () => {
     });
 
     expect(page.querySelector('.notice--error')?.textContent).toContain('нечего осреднять');
+  });
+});
+
+describe('renderCalcPage: производные поля площадей в НДМ', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('площадь растянутой арматуры 3Ø20 — 942,6 мм², поле заблокировано', () => {
+    const page = renderCalcPage({ module: ndmBending });
+    const area = page.querySelector<HTMLInputElement>('#param-asArea');
+
+    expect(area?.value).toBe('942.6');
+    expect(area?.disabled).toBe(true);
+    expect(page.querySelectorAll('.field--derived')).toHaveLength(2);
+  });
+
+  it('площадь пересчитывается при изменении количества стержней', () => {
+    const page = renderCalcPage({ module: ndmBending });
+    const area = page.querySelector<HTMLInputElement>('#param-asArea');
+
+    type(page, 'asN', '5');
+    vi.advanceTimersByTime(200);
+
+    expect(area?.value).toBe('1571');
+    expect(area?.disabled).toBe(true);
+  });
+
+  it('площадь пересчитывается при изменении диаметра', () => {
+    const page = renderCalcPage({ module: ndmBending });
+    const area = page.querySelector<HTMLInputElement>('#param-asArea');
+
+    type(page, 'asD', '16');
+    vi.advanceTimersByTime(200);
+    // 3 · 2,011 см² = 6,033 см² = 603,3 мм²
+    expect(area?.value).toBe('603.3');
+  });
+
+  it('сжатая арматура: 0 стержней — 0, затем 2Ø12 — 226,2 мм²', () => {
+    const page = renderCalcPage({ module: ndmBending });
+    const topArea = page.querySelector<HTMLInputElement>('#param-asTopArea');
+
+    expect(topArea?.value).toBe('0');
+
+    type(page, 'asTopN', '2');
+    vi.advanceTimersByTime(200);
+
+    expect(topArea?.value).toBe('226.2');
   });
 });

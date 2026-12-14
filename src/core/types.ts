@@ -48,6 +48,11 @@ export interface ParamDef {
   readonly options?: readonly ParamOption[];
   /** Пояснение под полем. */
   readonly hint?: string;
+  /**
+   * Поле вычисляется модулем (normalize) и не редактируется человеком:
+   * страница показывает значение и блокирует ввод.
+   */
+  readonly derived?: boolean;
 }
 
 /** Строка таблицы результатов. */
