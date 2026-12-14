@@ -20,6 +20,7 @@
  * когда εtop = εb2 или деформация растянутой арматуры достигает εs2.
  */
 
+import { BAR_SIZES, barsAreaCm2 } from '../../core/rebar-sortament';
 import type { CalcModule, CalcResult, ParamValues, ResultGroup } from '../../core/types';
 
 /** Предельная деформация сжатого бетона εb2 (кратковременное нагружение). */
@@ -64,6 +65,35 @@ const REBAR: Readonly<Record<string, { readonly rs: number; readonly es: number 
   A500: { rs: 435, es: 200000 },
   A600: { rs: 520, es: 200000 },
 };
+
+/** Диаметры стержней по сортаменту ГОСТ 34028-2016, мм. */
+export const DIAMETERS = BAR_SIZES.map((size) => size.d);
+
+/** Варианты для списка количества стержней. */
+const countable = (from: number, to: number): { value: string; label: string }[] => {
+  const options: { value: string; label: string }[] = [];
+  for (let n = from; n <= to; n += 1) options.push({ value: String(n), label: String(n) });
+  return options;
+};
+
+/**
+ * Площадь одного стержня по номинальному диаметру по ГОСТ 34028-2016, мм².
+ * @param d диаметр, мм
+ * @returns площадь, мм², или NaN, если диаметра нет в сортаменте
+ */
+export function barArea(d: number): number {
+  const cm2 = barsAreaCm2(d, 1);
+  return cm2 * 100;
+}
+
+/**
+ * Площадь n стержней диаметра d по ГОСТ 34028-2016, мм².
+ * @param d диаметр, мм
+ * @param n количество, шт
+ */
+export function barsArea(d: number, n: number): number {
+  return barsAreaCm2(d, n) * 100;
+}
 
 /** Геометрия и материалы сечения для НДМ. */
 export interface NdmSection {
@@ -313,8 +343,36 @@ export const ndmBending: CalcModule = {
     { id: 'b', label: 'Ширина сечения b', unit: 'мм', kind: 'number', default: 300, min: 50, max: 2000, step: 10 },
     { id: 'h', label: 'Высота сечения h', unit: 'мм', kind: 'number', default: 700, min: 100, max: 3000, step: 10 },
     { id: 'a', label: 'Расстояние до растянутой арматуры a', unit: 'мм', kind: 'number', default: 70, min: 10, max: 500, step: 5 },
-    { id: 'as', label: 'Площадь растянутой арматуры As', unit: 'см²', kind: 'number', default: 9.42, min: 0.01, max: 500, step: 0.1 },
-    { id: 'asTop', label: 'Площадь сжатой арматуры A\u2019s', unit: 'см²', kind: 'number', default: 0, min: 0, max: 500, step: 0.1 },
+    {
+      id: 'asN',
+      label: 'Количество стержней растянутой арматуры',
+      kind: 'select',
+      default: '3',
+      options: countable(1, 10),
+    },
+    {
+      id: 'asD',
+      label: 'Диаметр стержней растянутой арматуры',
+      unit: 'мм',
+      kind: 'select',
+      default: '20',
+      options: DIAMETERS.map((d) => ({ value: String(d), label: `Ø${d}` })),
+    },
+    {
+      id: 'asTopN',
+      label: 'Количество стержней сжатой арматуры',
+      kind: 'select',
+      default: '0',
+      options: countable(0, 10),
+    },
+    {
+      id: 'asTopD',
+      label: 'Диаметр стержней сжатой арматуры',
+      unit: 'мм',
+      kind: 'select',
+      default: '12',
+      options: DIAMETERS.map((d) => ({ value: String(d), label: `Ø${d}` })),
+    },
     { id: 'aTop', label: 'Расстояние до сжатой арматуры a\u2019', unit: 'мм', kind: 'number', default: 30, min: 5, max: 200, step: 5 },
     {
       id: 'concrete',
@@ -351,8 +409,10 @@ export const ndmBending: CalcModule = {
     const b = toNumber(values, 'b');
     const h = toNumber(values, 'h');
     const a = toNumber(values, 'a');
-    const asCm2 = toNumber(values, 'as');
-    const asTopCm2 = toNumber(values, 'asTop');
+    const asN = toNumber(values, 'asN');
+    const asD = toNumber(values, 'asD');
+    const asTopN = toNumber(values, 'asTopN');
+    const asTopD = toNumber(values, 'asTopD');
     const aTop = toNumber(values, 'aTop');
     const moment = toNumber(values, 'moment');
     const diagramRaw = String(values.diagram ?? 'three');
@@ -372,13 +432,19 @@ export const ndmBending: CalcModule = {
     if (!Number.isFinite(a) || a <= 0 || a >= h) {
       return { ok: false, groups: [], warnings: ['Расстояние a должно быть больше 0 и меньше h.'], notes: [] };
     }
-    if (!Number.isFinite(asCm2) || asCm2 <= 0) {
-      return { ok: false, groups: [], warnings: ['Площадь растянутой арматуры должна быть положительной.'], notes: [] };
+    if (!Number.isInteger(asN) || asN < 1 || asN > 10) {
+      return { ok: false, groups: [], warnings: ['Количество стержней растянутой арматуры — от 1 до 10.'], notes: [] };
     }
-    if (!Number.isFinite(asTopCm2) || asTopCm2 < 0) {
-      return { ok: false, groups: [], warnings: ['Площадь сжатой арматуры не может быть отрицательной.'], notes: [] };
+    if (!DIAMETERS.includes(asD)) {
+      return { ok: false, groups: [], warnings: ['Диаметр стержней растянутой арматуры не из списка.'], notes: [] };
     }
-    if (asTopCm2 > 0 && (!Number.isFinite(aTop) || aTop <= 0 || aTop + a >= h)) {
+    if (!Number.isInteger(asTopN) || asTopN < 0 || asTopN > 10) {
+      return { ok: false, groups: [], warnings: ['Количество стержней сжатой арматуры — от 0 до 10.'], notes: [] };
+    }
+    if (asTopN > 0 && !DIAMETERS.includes(asTopD)) {
+      return { ok: false, groups: [], warnings: ['Диаметр стержней сжатой арматуры не из списка.'], notes: [] };
+    }
+    if (asTopN > 0 && (!Number.isFinite(aTop) || aTop <= 0 || aTop + a >= h)) {
       return { ok: false, groups: [], warnings: ['Расстояние a\u2019 должно быть положительным и не пересекаться с растянутой арматурой.'], notes: [] };
     }
     if (!Number.isFinite(moment) || moment < 0) {
@@ -389,9 +455,9 @@ export const ndmBending: CalcModule = {
       b,
       h,
       a,
-      aTop: asTopCm2 > 0 ? aTop : 0,
-      as: asCm2 * 100,
-      asTop: asTopCm2 * 100,
+      aTop: asTopN > 0 ? aTop : 0,
+      as: barsArea(asD, asN),
+      asTop: asTopN > 0 ? barsArea(asTopD, asTopN) : 0,
       rb: concrete.rb,
       eb: concrete.eb,
       rs: rebar.rs,
@@ -447,6 +513,20 @@ export const ndmBending: CalcModule = {
       ],
     });
 
+    groups.push({
+      title: 'Армирование',
+      rows: [
+        { label: 'Растянутая арматура', value: `${asN}Ø${asD}`, formula: 'n · A₁ (ГОСТ 34028-2016)' },
+        { label: 'Площадь As', value: section.as, unit: 'мм²', formula: 'n·A₁', digits: 1 },
+        {
+          label: 'Сжатая арматура',
+          value: asTopN > 0 ? `${asTopN}Ø${asTopD}` : 'нет',
+          formula: 'n · A₁ (ГОСТ 34028-2016)',
+        },
+        { label: 'Площадь A’s', value: section.asTop, unit: 'мм²', formula: 'n·A₁', digits: 1 },
+      ],
+    });
+
     if (moment > 0) {
       const state = ndmStateForMoment(section, moment);
       if (state === null) {
@@ -486,6 +566,7 @@ export const ndmBending: CalcModule = {
       notes: [
         'НДМ: гипотеза плоских сечений, диаграмма сжатого бетона по выбору — трёхлинейная (σb1 = 0,6Rb, εb0 = 0,002, εb2 = 0,0035) или двухлинейная (εb1,red = 0,0015, Eb,red = Rb/εb1,red), двухлинейная диаграмма арматуры (εs0 = Rs/Es, εs2 = 0,025); равновесие N = 0 решается итерационно (СП 63.13330.2018, п. 8.1.20–8.1.30).',
         'Бетон растянутой зоны в расчёте прочности не учитывается.',
+        'Площадь одного стержня принята по сортаменту ГОСТ 34028-2016 (таблица номинальных диаметров и площадей).',
         'Источник: СП 63.13330.2018; Трекин Н.Н., Алексейцев А.В., Бобров В.В., Домарова Е.В. «Расчёт железобетонных изгибаемых конструкций на основе нелинейной деформационной модели», МГСУ, 2023.',
         'Предельная несущая способность — максимальный момент, при котором εb ≤ 0,0035 и εs ≤ 0,025.',
       ],

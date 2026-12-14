@@ -14,6 +14,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  barsArea,
   concreteStress,
   ndmBending,
   ndmCapacity,
@@ -57,8 +58,10 @@ const EX21 = {
   b: 250,
   h: 700,
   a: 50,
-  as: 24.13,
-  asTop: 0,
+  asN: '3',
+  asD: '32',
+  asTopN: '0',
+  asTopD: '12',
   aTop: 30,
   concrete: 'B25',
   rebar: 'A400',
@@ -70,8 +73,10 @@ const EX22 = {
   b: 300,
   h: 700,
   a: 70,
-  as: 48.26,
-  asTop: 3.39,
+  asN: '6',
+  asD: '32',
+  asTopN: '3',
+  asTopD: '12',
   aTop: 30,
   concrete: 'B20',
   rebar: 'A400',
@@ -191,8 +196,10 @@ describe('сверка с ранее выполненным расчётом б�
     b: 300,
     h: 500,
     a: 50,
-    as: 9.42,
-    asTop: 0,
+    asN: '3',
+    asD: '20',
+    asTopN: '0',
+    asTopD: '12',
     aTop: 30,
     concrete: 'B25',
     rebar: 'A500',
@@ -220,7 +227,7 @@ describe('влияние параметров', () => {
   const base = { ...EX22 };
 
   it('сжатая арматура повышает несущую способность', () => {
-    const without = rowNumber('Предельный момент M_ult (НДМ)', { ...base, asTop: 0 });
+    const without = rowNumber('Предельный момент M_ult (НДМ)', { ...base, asTopN: '0' });
     const withTop = rowNumber('Предельный момент M_ult (НДМ)', base);
 
     expect(withTop).toBeGreaterThan(without);
@@ -234,8 +241,8 @@ describe('влияние параметров', () => {
   });
 
   it('больше растянутой арматуры — больше момент', () => {
-    const less = rowNumber('Предельный момент M_ult (НДМ)', { ...base, as: 20 });
-    const more = rowNumber('Предельный момент M_ult (НДМ)', { ...base, as: 60 });
+    const less = rowNumber('Предельный момент M_ult (НДМ)', { ...base, asN: '4', asD: '25' });
+    const more = rowNumber('Предельный момент M_ult (НДМ)', { ...base, asN: '10', asD: '28' });
 
     expect(more).toBeGreaterThan(less);
   });
@@ -248,7 +255,7 @@ describe('влияние параметров', () => {
   });
 
   it('при очень малом армировании предел определяет арматура, а не бетон', () => {
-    const weak = { ...base, as: 2 };
+    const weak = { ...base, asN: '1', asD: '16' };
     const result = ndmBending.compute(weak);
 
     expect(row('Ограничивающий фактор', weak)?.value).toContain('арматура');
@@ -263,9 +270,10 @@ describe('проверка ввода', () => {
     expect(result.warnings[0]).toContain('меньше h');
   });
 
-  it('отказывает при нулевой растянутой арматуре', () => {
-    const result = ndmBending.compute({ ...EX22, as: 0 });
+  it('отказывает при нулевом количестве растянутых стержней', () => {
+    const result = ndmBending.compute({ ...EX22, asN: '0' });
     expect(result.ok).toBe(false);
+    expect(result.warnings[0]).toContain('от 1 до 10');
   });
 
   it('отказывает, если сжатая и растянутая арматура пересекаются', () => {
@@ -342,5 +350,64 @@ describe('выбор диаграммы бетона', () => {
 
     expect(result.ok).toBe(false);
     expect(result.warnings[0]).toContain('диаграммы');
+  });
+});
+
+describe('армирование задаётся количеством и диаметром стержней', () => {
+  it('в списках: 1–10 стержней растянутых, 0–10 сжатых, диаметры по сортаменту', () => {
+    const asN = ndmBending.params.find((param) => param.id === 'asN');
+    const asTopN = ndmBending.params.find((param) => param.id === 'asTopN');
+    const asD = ndmBending.params.find((param) => param.id === 'asD');
+
+    expect(asN?.options?.map((option) => option.value)).toEqual(
+      ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'],
+    );
+    expect(asTopN?.options?.map((option) => option.value)).toEqual(
+      ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10'],
+    );
+    expect(asD?.options).toHaveLength(14);
+    expect(asD?.default).toBe('20');
+  });
+
+  it('площади считаются по сортаменту ГОСТ 34028-2016, а не вводятся вручную', () => {
+    // 3Ø20: 3 · 3,142 см² = 9,426 см² = 942,6 мм²
+    expect(barsArea(20, 3)).toBeCloseTo(942.6, 1);
+    // 6Ø32: 6 · 8,043 = 48,258 см² = 4825,8 мм² — совпадает с 4826 мм² из книги
+    expect(barsArea(32, 6)).toBeCloseTo(4825.8, 1);
+    // 3Ø12: 3 · 1,131 = 3,393 см² = 339,3 мм² — совпадает с 339 мм² из книги
+    expect(barsArea(12, 3)).toBeCloseTo(339.3, 1);
+  });
+
+  it('в результате выводятся обозначение и площадь принятого армирования', () => {
+    const result = ndmBending.compute(EX22);
+    const rows = result.groups.flatMap((group) => group.rows);
+    const bottom = rows.find((row) => row.label === 'Растянутая арматура');
+    const bottomArea = rows.find((row) => row.label === 'Площадь As');
+    const top = rows.find((row) => row.label === 'Сжатая арматура');
+    const topArea = rows.find((row) => row.label === 'Площадь A’s');
+
+    expect(bottom?.value).toBe('6Ø32');
+    expect(Number(bottomArea?.value)).toBeCloseTo(4825.8, 1);
+    expect(top?.value).toBe('3Ø12');
+    expect(Number(topArea?.value)).toBeCloseTo(339.3, 1);
+  });
+
+  it('без сжатой арматуры выводится «нет» и нулевая площадь', () => {
+    const result = ndmBending.compute(EX21);
+    const rows = result.groups.flatMap((group) => group.rows);
+
+    expect(rows.find((row) => row.label === 'Сжатая арматура')?.value).toBe('нет');
+    expect(Number(rows.find((row) => row.label === 'Площадь A’s')?.value)).toBe(0);
+  });
+
+  it('диаметр вне сортамента отвергается', () => {
+    const result = ndmBending.compute({ ...EX22, asD: '7' });
+
+    expect(result.ok).toBe(false);
+    expect(result.warnings[0]).toContain('Диаметр');
+  });
+
+  it('поясняет в примечаниях, что площадь взята по ГОСТ 34028-2016', () => {
+    expect(ndmBending.compute(EX22).notes.join(' ')).toContain('ГОСТ 34028-2016');
   });
 });
