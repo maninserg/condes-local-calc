@@ -361,9 +361,9 @@ export const ndmBending: CalcModule = {
     {
       id: 'asArea',
       label: 'Площадь растянутой арматуры As',
-      unit: 'мм²',
+      unit: 'см²',
       kind: 'number',
-      default: 942.6,
+      default: 9.426,
       min: 0,
       max: 1000000,
       step: 1,
@@ -388,7 +388,7 @@ export const ndmBending: CalcModule = {
     {
       id: 'asTopArea',
       label: 'Площадь сжатой арматуры A’s',
-      unit: 'мм²',
+      unit: 'см²',
       kind: 'number',
       default: 0,
       min: 0,
@@ -436,11 +436,11 @@ export const ndmBending: CalcModule = {
     const asTopN = toNumber(next, 'asTopN');
     const asTopD = toNumber(next, 'asTopD');
 
-    const round1 = (v: number): number => Math.round(v * 10) / 10;
-    const bottom = asN >= 1 ? barsArea(asD, asN) : Number.NaN;
-    next.asArea = Number.isFinite(bottom) ? round1(bottom) : 0;
-    const top = asTopN > 0 ? barsArea(asTopD, asTopN) : 0;
-    next.asTopArea = Number.isFinite(top) ? round1(top) : 0;
+    const round3 = (v: number): number => Math.round(v * 1000) / 1000;
+    const bottom = asN >= 1 ? barsAreaCm2(asD, asN) : Number.NaN;
+    next.asArea = Number.isFinite(bottom) ? round3(bottom) : 0;
+    const top = asTopN > 0 ? barsAreaCm2(asTopD, asTopN) : 0;
+    next.asTopArea = Number.isFinite(top) ? round3(top) : 0;
     return next;
   },
 
@@ -560,13 +560,13 @@ export const ndmBending: CalcModule = {
       title: 'Армирование',
       rows: [
         { label: 'Растянутая арматура', value: `${asN}Ø${asD}`, formula: 'n · A₁ (ГОСТ 34028-2016)' },
-        { label: 'Площадь As', value: section.as, unit: 'мм²', formula: 'n·A₁', digits: 1 },
+        { label: 'Площадь As', value: section.as / 100, unit: 'см²', formula: 'n·A₁', digits: 2 },
         {
           label: 'Сжатая арматура',
           value: asTopN > 0 ? `${asTopN}Ø${asTopD}` : 'нет',
           formula: 'n · A₁ (ГОСТ 34028-2016)',
         },
-        { label: 'Площадь A’s', value: section.asTop, unit: 'мм²', formula: 'n·A₁', digits: 1 },
+        { label: 'Площадь A’s', value: section.asTop / 100, unit: 'см²', formula: 'n·A₁', digits: 2 },
       ],
     });
 

@@ -207,11 +207,11 @@ describe('renderCalcPage: производные поля площадей в Н
     vi.useRealTimers();
   });
 
-  it('площадь растянутой арматуры 3Ø20 — 942,6 мм², поле заблокировано', () => {
+  it('площадь растянутой арматуры 3Ø20 — 9,426 см², поле заблокировано', () => {
     const page = renderCalcPage({ module: ndmBending });
     const area = page.querySelector<HTMLInputElement>('#param-asArea');
 
-    expect(area?.value).toBe('942.6');
+    expect(area?.value).toBe('9.426');
     expect(area?.disabled).toBe(true);
     expect(page.querySelectorAll('.field--derived')).toHaveLength(2);
   });
@@ -223,7 +223,7 @@ describe('renderCalcPage: производные поля площадей в Н
     type(page, 'asN', '5');
     vi.advanceTimersByTime(200);
 
-    expect(area?.value).toBe('1571');
+    expect(area?.value).toBe('15.71');
     expect(area?.disabled).toBe(true);
   });
 
@@ -233,8 +233,8 @@ describe('renderCalcPage: производные поля площадей в Н
 
     type(page, 'asD', '16');
     vi.advanceTimersByTime(200);
-    // 3 · 2,011 см² = 6,033 см² = 603,3 мм²
-    expect(area?.value).toBe('603.3');
+    // 3 · 2,011 см² = 6,033 см²
+    expect(area?.value).toBe('6.033');
   });
 
   it('сжатая арматура: 0 стержней — 0, затем 2Ø12 — 226,2 мм²', () => {
@@ -246,6 +246,6 @@ describe('renderCalcPage: производные поля площадей в Н
     type(page, 'asTopN', '2');
     vi.advanceTimersByTime(200);
 
-    expect(topArea?.value).toBe('226.2');
+    expect(topArea?.value).toBe('2.262');
   });
 });

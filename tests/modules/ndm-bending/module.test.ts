@@ -387,9 +387,11 @@ describe('армирование задаётся количеством и ди
     const topArea = rows.find((row) => row.label === 'Площадь A’s');
 
     expect(bottom?.value).toBe('6Ø32');
-    expect(Number(bottomArea?.value)).toBeCloseTo(4825.8, 1);
+    expect(Number(bottomArea?.value)).toBeCloseTo(48.26, 2);
+    expect(bottomArea?.unit).toBe('см²');
     expect(top?.value).toBe('3Ø12');
-    expect(Number(topArea?.value)).toBeCloseTo(339.3, 1);
+    expect(Number(topArea?.value)).toBeCloseTo(3.39, 2);
+    expect(topArea?.unit).toBe('см²');
   });
 
   it('без сжатой арматуры выводится «нет» и нулевая площадь', () => {
@@ -422,17 +424,17 @@ describe('производные поля площадей', () => {
     expect(ndmBending.params.find((param) => param.id === 'asTopArea')?.derived).toBe(true);
   });
 
-  it('normalize считает площади: 6Ø32 + 3Ø12 → 4825,8 и 339,3 мм²', () => {
+  it('normalize считает площади: 6Ø32 + 3Ø12 → 48,258 и 3,393 см²', () => {
     const next = ndmBending.normalize?.(EX22);
 
-    expect(Number(next?.asArea)).toBeCloseTo(4825.8, 1);
-    expect(Number(next?.asTopArea)).toBeCloseTo(339.3, 1);
+    expect(Number(next?.asArea)).toBeCloseTo(48.258, 3);
+    expect(Number(next?.asTopArea)).toBeCloseTo(3.393, 3);
   });
 
-  it('normalize считает 3Ø32 без сжатой арматуры: 2412,9 и 0', () => {
+  it('normalize считает 3Ø32 без сжатой арматуры: 24,129 и 0', () => {
     const next = ndmBending.normalize?.(EX21);
 
-    expect(Number(next?.asArea)).toBeCloseTo(2412.9, 1);
+    expect(Number(next?.asArea)).toBeCloseTo(24.129, 3);
     expect(Number(next?.asTopArea)).toBe(0);
   });
 
