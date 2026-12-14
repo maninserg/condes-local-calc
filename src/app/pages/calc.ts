@@ -6,10 +6,10 @@
  */
 
 import { debounce } from '../../core/debounce';
-import type { CalcModule, ParamValues } from '../../core/types';
+import type { CalcModule, ParamValues, ResultFigure } from '../../core/types';
 import { issueIndex, validateValues } from '../../core/validate';
 import { createFields } from '../../ui/fields';
-import { renderResults } from '../../ui/results';
+import { renderFigure, renderResults } from '../../ui/results';
 import { saveValues } from '../state';
 import { routeToHash } from '../router';
 
@@ -104,13 +104,17 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
   resultsTitle.className = 'panel__title';
   resultsTitle.textContent = 'Результаты';
 
+  // Рисунки с placement: 'top' — сразу под заголовком «Результаты».
+  const topHost = document.createElement('div');
+  topHost.className = 'results-top';
+
   const status = document.createElement('div');
   status.className = 'results__status';
 
   const host = document.createElement('div');
   host.className = 'results-host';
 
-  resultsPanel.append(resultsTitle, status, host);
+  resultsPanel.append(resultsTitle, topHost, status, host);
 
   layout.append(inputPanel, resultsPanel);
   root.append(head, layout);
@@ -126,7 +130,12 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
     const notice = document.createElement('p');
     notice.className = 'notice notice--error';
     notice.textContent = text;
+    topHost.replaceChildren();
     host.replaceChildren(notice);
+  };
+
+  const renderTop = (figures: readonly ResultFigure[]): void => {
+    topHost.replaceChildren(...figures.filter((f) => f.placement === 'top').map(renderFigure));
   };
 
   const update = (): void => {
@@ -150,6 +159,7 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
     fields.setErrors(issueIndex(validation));
 
     if (!validation.valid) {
+      topHost.replaceChildren();
       const box = document.createElement('div');
       for (const issue of validation.issues) {
         const notice = document.createElement('p');
@@ -164,7 +174,8 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
 
     try {
       const result = module.compute(values);
-      host.replaceChildren(renderResults(result));
+      renderTop(result.figures ?? []);
+      host.replaceChildren(renderResults(result, { skipTop: true }));
       setStatus(
         result.warnings.length > 0 ? 'Расчёт выполнен с замечаниями' : 'Расчёт выполнен',
         false,

@@ -8,11 +8,18 @@
 import { fmtValue } from '../core/format';
 import type { CalcResult, ResultFigure, ResultGroup, ResultRow } from '../core/types';
 
+/** Опции вывода результатов. */
+export interface RenderResultsOptions {
+  /** Не выводить рисунки с placement: 'top' — их размещает страница под заголовком «Результаты». */
+  readonly skipTop?: boolean;
+}
+
 /**
  * Строит блок результатов целиком.
  * @param result результат расчёта
+ * @param options опции вывода
  */
-export function renderResults(result: CalcResult): HTMLElement {
+export function renderResults(result: CalcResult, options: RenderResultsOptions = {}): HTMLElement {
   const root = document.createElement('div');
   root.className = 'results';
 
@@ -27,7 +34,10 @@ export function renderResults(result: CalcResult): HTMLElement {
   // Рисунки: по умолчанию перед результатами (над карточками и таблицами);
   // рисунки с placement: 'after' — после таблиц групп.
   const figures = result.figures ?? [];
-  for (const figure of figures.filter((f) => f.placement !== 'after')) {
+  const isTop = (f: { placement?: string }): boolean => f.placement === 'top';
+  const topFigures = options.skipTop ? [] : figures.filter(isTop);
+  for (const figure of topFigures) root.append(renderFigure(figure));
+  for (const figure of figures.filter((f) => !isTop(f) && f.placement !== 'after')) {
     root.append(renderFigure(figure));
   }
 

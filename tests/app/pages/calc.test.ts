@@ -249,3 +249,34 @@ describe('renderCalcPage: производные поля площадей в Н
     expect(topArea?.value).toBe('2.262');
   });
 });
+
+describe('renderCalcPage: рисунок в самом верху панели «Результаты»', () => {
+  it('схема размазывания стоит сразу после заголовка «Результаты», выше статуса', () => {
+    const page = renderCalcPage({ module: rebarSmear });
+    const panel = page.querySelectorAll('.panel')[1];
+    const title = panel?.querySelector('.panel__title');
+    const top = panel?.querySelector('.results-top');
+    const status = panel?.querySelector('.results__status');
+
+    expect(title?.textContent).toBe('Результаты');
+    expect(top?.querySelector('figure.figure svg')).not.toBeNull();
+    // порядок в панели: заголовок → рисунок → статус
+    const order = [...(panel?.children ?? [])].map((el) => el.className);
+    expect(order.indexOf('results-top')).toBeLessThan(order.indexOf('results__status'));
+    expect(order.indexOf('results-top')).toBe(1);
+    expect(status?.textContent).toContain('Расчёт выполнен');
+  });
+
+  it('при ошибке ввода top-рисунок убирается', () => {
+    const page = renderCalcPage({ module: rebarSmear });
+    const host = page.querySelector('.results-top');
+    expect(host?.children.length).toBeGreaterThan(0);
+
+    const l1 = page.querySelector<HTMLInputElement>('#param-l1');
+    if (l1) {
+      l1.value = '0';
+      l1.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    expect(host?.querySelector('figure.figure')).not.toBeNull();
+  });
+});

@@ -145,6 +145,37 @@ describe('рисунки результата (figures)', () => {
     expect(html.indexOf('class="figure"')).toBeGreaterThan(html.indexOf('<table'));
   });
 
+  it('рисунок с placement: top выводится первым, выше карточек и таблиц', () => {
+    const box = renderResults({
+      ok: true,
+      groups: [
+        { title: 'Результат', rows: [{ label: 'q̄', value: 2, unit: 'см²/м', emphasis: true }] },
+        { title: 'Суммы', rows: [{ label: 'Σl', value: 1.5, unit: 'м' }] },
+      ],
+      warnings: [],
+      notes: [],
+      figures: [{ title: 'Пояснение', svg: '<svg viewBox="0 0 10 10"></svg>', placement: 'top' }],
+    });
+
+    const html = box.innerHTML;
+    expect(html.indexOf('class="figure"')).toBeLessThan(html.indexOf('class="cards"'));
+    expect(html.indexOf('class="figure"')).toBeLessThan(html.indexOf('<table'));
+  });
+
+  it('skipTop не выводит top-рисунки (их размещает страница)', () => {
+    const box = renderResults(
+      {
+        ok: true,
+        groups: [],
+        warnings: [],
+        notes: [],
+        figures: [{ title: 'Пояснение', svg: '<svg viewBox="0 0 10 10"></svg>', placement: 'top' }],
+      },
+      { skipTop: true },
+    );
+    expect(box.querySelector('figure.figure')).toBeNull();
+  });
+
   it('без figures блок рисунков не создаётся', () => {
     const box = renderResults(result);
     expect(box.querySelector('figure.figure')).toBeNull();

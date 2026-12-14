@@ -280,12 +280,12 @@ describe('rebarSmear.compute', () => {
 });
 
 describe('поясняющий рисунок', () => {
-  it('результат содержит SVG-рисунок после таблиц (placement after)', () => {
+  it('результат содержит SVG-рисунок в самом верху результатов (placement top)', () => {
     const result = rebarSmear.compute({ l1: 0.5, l2: 0.5, l3: 0.5, a1: 2, a2: 2, a3: 4 });
     const figure = result.figures?.[0];
 
     expect(result.figures).toHaveLength(1);
-    expect(figure?.placement).toBe('after');
+    expect(figure?.placement).toBe('top');
     expect(figure?.title).toContain('Пояснение');
     const svg = figure?.svg ?? '';
     expect(svg).toContain('<svg');

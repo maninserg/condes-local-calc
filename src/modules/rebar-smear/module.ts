@@ -241,7 +241,7 @@ export const rebarSmear: CalcModule = {
       figures: [
         {
           title: 'Пояснение: размазывание арматуры по длине КЭ',
-          placement: 'after',
+          placement: 'top',
           svg: renderSmearDiagram({ lengths, intensities, average, totalLength }),
         },
       ],
