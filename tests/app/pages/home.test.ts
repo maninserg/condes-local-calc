@@ -53,7 +53,7 @@ describe('renderHome', () => {
     const sections = page.querySelectorAll('[data-section-id]');
 
     expect(sections).toHaveLength(SECTIONS.length);
-    expect(page.textContent).toContain('Железобетонные конструкции');
+    expect(page.textContent).toContain('КЖ — железобетонные конструкции');
     expect(page.textContent).toContain('Стальные конструкции');
   });
 

@@ -11,7 +11,7 @@ import type { CalcSection } from './types';
 export const SECTIONS: readonly CalcSection[] = [
   {
     id: 'rc',
-    title: 'Железобетонные конструкции',
+    title: 'КЖ — железобетонные конструкции',
     description:
       'Изгибаемые и сжатые элементы по СП 63.13330: прочность нормальных и наклонных сечений, подбор арматуры.',
     order: 10,

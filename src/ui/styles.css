@@ -127,7 +127,8 @@ a {
 }
 
 .crumbs__sep {
-  color: var(--line);
+  color: var(--muted);
+  opacity: 0.8;
 }
 
 .main {

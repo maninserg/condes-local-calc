@@ -31,7 +31,7 @@ describe('SECTIONS', () => {
 
 describe('findSection', () => {
   it('находит раздел по идентификатору', () => {
-    expect(findSection('rc')?.title).toContain('Железобетон');
+    expect(findSection('rc')?.title).toContain('КЖ');
     expect(findSection('loads')?.title).toContain('Нагрузки');
   });
 

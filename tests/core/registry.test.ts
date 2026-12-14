@@ -68,7 +68,7 @@ describe('CalcRegistry', () => {
   });
 
   it('возвращает раздел по идентификатору', () => {
-    expect(registry.section('rc')?.title).toContain('Железобетон');
+    expect(registry.section('rc')?.title).toContain('КЖ');
     expect(registry.section('нет-такого')).toBeUndefined();
   });
 });

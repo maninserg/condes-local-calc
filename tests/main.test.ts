@@ -17,13 +17,28 @@ describe('main', () => {
     expect(root?.classList.contains('shell')).toBe(true);
     expect(root?.querySelector('.header')).not.toBeNull();
     expect(root?.querySelector('.hero__title')?.textContent).toBe('Локальные расчёты');
-    expect(root?.querySelector('.sections__count')?.textContent).toBe('модулей: 0');
+    expect(root?.querySelector('.sections__count')?.textContent).toBe('модулей: 1');
   });
 
   it('не показывает крошку «Главная» на главной', () => {
     const crumbs = document.querySelector<HTMLElement>('.crumbs');
     expect(crumbs?.hidden).toBe(true);
     expect(crumbs?.textContent).toBe('');
+  });
+
+  it('показывает в списке модуль размазывания арматуры', () => {
+    const card = document.querySelector<HTMLAnchorElement>('.calc-card[href="#/calc/rebar-smear"]');
+    expect(card).not.toBeNull();
+    expect(card?.textContent).toContain('Размазывание');
+  });
+
+  it('открывает страницу расчёта с шестью полями', () => {
+    window.location.hash = '#/calc/rebar-smear';
+    window.dispatchEvent(new Event('hashchange'));
+
+    expect(document.querySelector('.page-head__title')?.textContent).toContain('Размазывание');
+    expect(document.querySelectorAll('.field')).toHaveLength(6);
+    expect(document.querySelector('.card__value')?.textContent).toBe('2,00');
   });
 
   it('открывает страницу отчёта по адресу', () => {

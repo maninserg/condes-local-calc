@@ -9,12 +9,13 @@
 import { CalcRegistry } from '../core/registry';
 import { SECTIONS } from '../core/sections';
 import type { CalcModule } from '../core/types';
+import { rebarSmear } from './rebar-smear/module';
 
 /**
  * Модули расчётов сайта.
- * Пока пуст: каркас собран раньше расчётов, модули добавляются отдельными файлами.
+ * Порядок массива — порядок вывода внутри раздела.
  */
-export const MODULES: readonly CalcModule[] = [];
+export const MODULES: readonly CalcModule[] = [rebarSmear];
 
 /**
  * Создаёт реестр с разделами и зарегистрированными модулями.

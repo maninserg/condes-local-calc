@@ -11,26 +11,30 @@ describe('createRegistry', () => {
     );
   });
 
-  it('пока не содержит модулей расчётов', () => {
+  it('регистрирует модули из списка MODULES', () => {
     const registry = createRegistry();
-    expect(registry.size).toBe(0);
-    expect(registry.isEmpty()).toBe(true);
+
+    expect(registry.size).toBe(MODULES.length);
+    expect(registry.module('rebar-smear')?.title).toContain('Размазывание');
   });
 
-  it('работает в режиме «модулей нет»: разделы на месте', () => {
+  it('раскладывает модули по своим разделам', () => {
     const registry = createRegistry();
-    for (const section of registry.sections()) {
-      expect(registry.modulesOf(section.id)).toEqual([]);
-    }
+
+    expect(registry.modulesOf('rc').map((module) => module.id)).toEqual(['rebar-smear']);
+    expect(registry.modulesOf('steel')).toEqual([]);
+    expect(registry.modulesOf('foundation')).toEqual([]);
+    expect(registry.modulesOf('loads')).toEqual([]);
   });
 
-  it('принимает новый модуль после сборки реестра', () => {
+  it('принимает ещё один модуль после сборки реестра', () => {
     const registry = createRegistry();
+    const before = registry.size;
     registry.register(sampleModule);
 
-    expect(registry.size).toBe(1);
+    expect(registry.size).toBe(before + 1);
     expect(registry.module('sample')?.title).toBe('Тестовый расчёт');
-    expect(registry.modulesOf('rc')).toHaveLength(1);
+    expect(registry.modulesOf('rc')).toHaveLength(2);
   });
 
   it('возвращает новый реестр при каждом вызове', () => {
@@ -38,13 +42,23 @@ describe('createRegistry', () => {
     first.register(sampleModule);
     const second = createRegistry();
 
-    expect(first.size).toBe(1);
-    expect(second.size).toBe(0);
+    expect(first.size).toBe(second.size + 1);
+  });
+
+  it('не падает при повторной сборке реестра', () => {
+    expect(() => createRegistry()).not.toThrow();
   });
 });
 
 describe('MODULES', () => {
-  it('пуст: расчёты добавляются отдельными модулями', () => {
-    expect(MODULES).toHaveLength(0);
+  it('содержит модуль размазывания арматуры', () => {
+    expect(MODULES.map((module) => module.id)).toEqual(['rebar-smear']);
+  });
+
+  it('у каждого модуля есть раздел из оглавления', () => {
+    const ids = SECTIONS.map((section) => section.id);
+    for (const module of MODULES) {
+      expect(ids).toContain(module.sectionId);
+    }
   });
 });
