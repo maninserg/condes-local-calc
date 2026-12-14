@@ -17,7 +17,7 @@ describe('main', () => {
     expect(root?.classList.contains('shell')).toBe(true);
     expect(root?.querySelector('.header')).not.toBeNull();
     expect(root?.querySelector('.hero__title')?.textContent).toBe('Локальные расчёты');
-    expect(root?.querySelector('.sections__count')?.textContent).toBe('модулей: 5');
+    expect(root?.querySelector('.sections__count')?.textContent).toBe('модулей: 6');
   });
 
   it('не показывает крошку «Главная» на главной', () => {

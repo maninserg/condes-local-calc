@@ -1,0 +1,144 @@
+/**
+ * Тесты модуля «Прогиб изгибаемого элемента по СП 63».
+ *
+ * Эталон — пример 44 пособия к СП 63 (стр. 227–228):
+ * плита b = 100 см (1000 мм), h = 20 см (200 мм), h0 = 17,3 см (a = 27 мм),
+ * пролёт l = 5,6 м; В15 (Rb,ser = 11 МПа, Rbt,ser = 1,1 МПа); As = 7,69 см²;
+ * q = 7,0 кН/м, q_l = 6,5 кН/м (постоянные и длительные).
+ * Пособие: M = 25,5 кН·м; μ = 0,0045; αs1 = 560/11 = 50,9;
+ * μas1 = 0,226 → φ1 = 0,43; μas1 = 0,121 → φ2 = 0,13;
+ * (1/r)max = 9,99·10⁻⁶ 1/мм; f = 32,6 мм; f_ult = 28,7 мм — условие не выполняется.
+ */
+
+import { describe, expect, it } from 'vitest';
+import {
+  deflection,
+  phi1,
+  phi2,
+  S_UNIFORM,
+  ultimateDeflection,
+} from '../../../src/modules/deflection/module';
+import type { ResultRow } from '../../../src/core/types';
+
+/** Перевод: 1 тс = 9,80665 кН. */
+const KN_PER_TON = 9.80665;
+
+function allRows(values: Record<string, number | string>): ResultRow[] {
+  return deflection.compute(values).groups.flatMap((group) => [...group.rows]);
+}
+
+function row(label: string, values: Record<string, number | string>): ResultRow | undefined {
+  return allRows(values).find((item) => item.label === label);
+}
+
+function rowNumber(label: string, values: Record<string, number | string>): number {
+  return Number(row(label, values)?.value);
+}
+
+function values(patch: Record<string, number | string> = {}): Record<string, number | string> {
+  const base: Record<string, number | string> = {};
+  for (const param of deflection.params) base[param.id] = param.default;
+  return { ...base, ...patch };
+}
+
+describe('описание модуля', () => {
+  it('относится к КЖ и ссылается на СП 63 и пособие', () => {
+    expect(deflection.sectionId).toBe('rc');
+    expect(deflection.id).toBe('deflection');
+    expect(deflection.standard).toContain('8.2.');
+    expect(deflection.description).toContain('4.5');
+  });
+
+  it('коэффициент S для равномерной нагрузки равен 5/48', () => {
+    expect(S_UNIFORM).toBeCloseTo(5 / 48, 6);
+  });
+});
+
+describe('таблицы пособия', () => {
+  it('φ1 по табл. 4.5: 0,43 при μas1 = 0,226 (пример 44)', () => {
+    expect(phi1(0.226)).toBeCloseTo(0.43, 2);
+    expect(phi1(0.05)).toBe(0.6);
+    expect(phi1(1.2)).toBe(0.2);
+  });
+
+  it('φ2 по табл. 4.6: при μas1 = 0,121 и μ = 0,0045 — 0,14 (продолжительное)', () => {
+    expect(phi2(0.121, 0.0045, 'long')).toBeCloseTo(0.141, 3);
+    expect(phi2(0.121, 0.0045, 'short')).toBeCloseTo(0.162, 3);
+  });
+
+  it('предельный прогиб по СП 20: 3 м → 20 мм, 4,5 м → 25 мм, 6 м → 30 мм', () => {
+    expect(ultimateDeflection(3)).toBeCloseTo(20, 6);
+    expect(ultimateDeflection(4.5)).toBeCloseTo(25, 6);
+    expect(ultimateDeflection(6)).toBeCloseTo(30, 6);
+    expect(ultimateDeflection(0.6)).toBeCloseTo(5, 6);
+    expect(ultimateDeflection(12)).toBeCloseTo(60, 6);
+  });
+});
+
+describe('пример 44 пособия', () => {
+  const v = values();
+
+  it('момент M = 25,5 кН·м = 2,60 тс·м', () => {
+    expect(rowNumber('Изгибающий момент M', v)).toBeCloseTo(25.5 / KN_PER_TON, 2);
+  });
+
+  it('коэффициент армирования μ = 0,0045 и φ1 = 0,43', () => {
+    expect(rowNumber('Коэффициент армирования μ', v)).toBeCloseTo(0.00445, 4);
+    expect(rowNumber('φ1 (табл. 4.5)', v)).toBeCloseTo(0.43, 2);
+  });
+
+  it('кривизна (1/r) ≈ 9,99·10⁻⁶ 1/мм (допуск 3 % из-за φ2 = 0,14 вместо 0,13)', () => {
+    const curvature = rowNumber('Кривизна (1/r)', v);
+    expect(Math.abs(curvature - 9.99) / 9.99).toBeLessThan(0.03);
+  });
+
+  it('прогиб f ≈ 32,6 мм (допуск 3,5 %)', () => {
+    const f = rowNumber('Прогиб f', v);
+    expect(Math.abs(f - 32.6) / 32.6).toBeLessThan(0.035);
+  });
+
+  it('предельный прогиб f_ult = 28,7 мм, условие не выполняется', () => {
+    expect(rowNumber('Предельный прогиб f_ult', v)).toBeCloseTo(28.67, 1);
+    expect(row('Условие f ≤ f_ult', v)?.value).toBe('не выполняется');
+  });
+
+  it('выдаётся предупреждение о превышении предельного прогиба', () => {
+    const result = deflection.compute(v);
+    expect(result.warnings.join(' ')).toContain('не выполняется');
+  });
+
+  it('при непродолжительном действии используется полная нагрузка q и αs1 = 300/Rb,ser', () => {
+    const short = values({ duration: 'short' });
+    const result = deflection.compute(short);
+    expect(result.ok).toBe(true);
+    // M из q = 7,0 кН/м: 27,4 кН·м
+    expect(rowNumber('Изгибающий момент M', short)).toBeCloseTo(27.45 / KN_PER_TON, 2);
+    expect(rowNumber('φ1 (табл. 4.5)', short)).toBeCloseTo(0.525, 2);
+  });
+
+  it('прогиб растёт при увеличении пролёта и при уменьшении армирования', () => {
+    const base = rowNumber('Прогиб f', v);
+    expect(rowNumber('Прогиб f', values({ l: 6.5 }))).toBeGreaterThan(base);
+    expect(rowNumber('Прогиб f', values({ as: 4 }))).toBeGreaterThan(base);
+  });
+
+  it('поясняет формулы и таблицы в примечаниях', () => {
+    const notes = deflection.compute(v).notes.join(' ');
+    expect(notes).toContain('(4.48)');
+    expect(notes).toContain('таблица 4.5');
+    expect(notes).toContain('таблица 4.6');
+    expect(notes).toContain('S = 5/48');
+  });
+});
+
+describe('проверка ввода', () => {
+  it('некорректные параметры отвергаются', () => {
+    expect(deflection.compute(values({ l: 0 })).ok).toBe(false);
+    expect(deflection.compute(values({ b: 0 })).ok).toBe(false);
+    expect(deflection.compute(values({ a: 200 })).ok).toBe(false);
+    expect(deflection.compute(values({ as: 0 })).ok).toBe(false);
+    expect(deflection.compute(values({ qFull: -1 })).ok).toBe(false);
+    expect(deflection.compute(values({ concrete: 'B99' })).ok).toBe(false);
+    expect(deflection.compute(values({ duration: 'long', qLong: 0 })).ok).toBe(false);
+  });
+});
