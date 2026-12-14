@@ -1,0 +1,177 @@
+/**
+ * Страница расчёта: зона исходных данных слева, результаты справа.
+ *
+ * Любое изменение параметра запускает пересчёт с короткой задержкой,
+ * поэтому цифры всегда соответствуют введённым данным.
+ */
+
+import { debounce } from '../../core/debounce';
+import type { CalcModule, ParamValues } from '../../core/types';
+import { issueIndex, validateValues } from '../../core/validate';
+import { createFields } from '../../ui/fields';
+import { renderResults } from '../../ui/results';
+import { saveValues } from '../state';
+import { routeToHash } from '../router';
+
+/** Задержка автоматического пересчёта при вводе, мс. */
+const RECALC_DELAY_MS = 120;
+
+/** Параметры страницы расчёта. */
+export interface CalcPageOptions {
+  /** Модуль расчёта. */
+  readonly module: CalcModule;
+  /** Название раздела — для хлебных крошек и бейджа. */
+  readonly sectionTitle?: string;
+  /** Ранее введённые значения. */
+  readonly initialValues?: ParamValues;
+}
+
+/**
+ * Строит страницу расчёта и подписывается на изменение полей.
+ * @param options модуль и исходные значения
+ */
+export function renderCalcPage(options: CalcPageOptions): HTMLElement {
+  const { module } = options;
+
+  const root = document.createElement('div');
+  root.className = 'calc-page';
+  root.dataset.moduleId = module.id;
+
+  const head = document.createElement('div');
+  head.className = 'page-head';
+
+  const title = document.createElement('h1');
+  title.className = 'page-head__title';
+  title.textContent = module.title;
+
+  const subtitle = document.createElement('p');
+  subtitle.className = 'page-head__sub';
+  subtitle.textContent = module.subtitle;
+
+  const badges = document.createElement('div');
+  badges.className = 'badges';
+
+  const standard = document.createElement('span');
+  standard.className = 'badge badge--accent';
+  standard.textContent = module.standard;
+  badges.append(standard);
+
+  if (options.sectionTitle) {
+    const sectionBadge = document.createElement('span');
+    sectionBadge.className = 'badge';
+    sectionBadge.textContent = options.sectionTitle;
+    badges.append(sectionBadge);
+  }
+
+  const auto = document.createElement('span');
+  auto.className = 'badge';
+  auto.textContent = 'пересчёт автоматический';
+  badges.append(auto);
+
+  head.append(title, subtitle, badges);
+
+  const layout = document.createElement('div');
+  layout.className = 'calc-layout';
+
+  const inputPanel = document.createElement('section');
+  inputPanel.className = 'panel panel--input';
+
+  const inputTitle = document.createElement('h2');
+  inputTitle.className = 'panel__title';
+  inputTitle.textContent = 'Исходные данные';
+
+  const fields = createFields(module.params, options.initialValues);
+
+  const toolbar = document.createElement('div');
+  toolbar.className = 'toolbar';
+
+  const reportLink = document.createElement('a');
+  reportLink.className = 'button';
+  reportLink.href = routeToHash({ kind: 'report', id: module.id });
+  reportLink.textContent = 'Подробный отчёт';
+
+  const hint = document.createElement('span');
+  hint.className = 'toolbar__hint';
+  hint.textContent = 'Печать и сохранение в PDF — на странице отчёта';
+
+  toolbar.append(reportLink, hint);
+  inputPanel.append(inputTitle, fields.element, toolbar);
+
+  const resultsPanel = document.createElement('section');
+  resultsPanel.className = 'panel';
+
+  const resultsTitle = document.createElement('h2');
+  resultsTitle.className = 'panel__title';
+  resultsTitle.textContent = 'Результаты';
+
+  const status = document.createElement('div');
+  status.className = 'results__status';
+
+  const host = document.createElement('div');
+  host.className = 'results-host';
+
+  resultsPanel.append(resultsTitle, status, host);
+
+  layout.append(inputPanel, resultsPanel);
+  root.append(head, layout);
+
+  const setStatus = (text: string, busy: boolean): void => {
+    status.replaceChildren();
+    const dot = document.createElement('span');
+    dot.className = busy ? 'dot dot--busy' : 'dot';
+    status.append(dot, document.createTextNode(text));
+  };
+
+  const showError = (text: string): void => {
+    const notice = document.createElement('p');
+    notice.className = 'notice notice--error';
+    notice.textContent = text;
+    host.replaceChildren(notice);
+  };
+
+  const update = (): void => {
+    const values = fields.read();
+    saveValues(module.id, values);
+
+    const validation = validateValues(module.params, values);
+    fields.setErrors(issueIndex(validation));
+
+    if (!validation.valid) {
+      const box = document.createElement('div');
+      for (const issue of validation.issues) {
+        const notice = document.createElement('p');
+        notice.className = 'notice notice--error';
+        notice.textContent = issue.message;
+        box.append(notice);
+      }
+      host.replaceChildren(box);
+      setStatus('Проверьте исходные данные', false);
+      return;
+    }
+
+    try {
+      const result = module.compute(values);
+      host.replaceChildren(renderResults(result));
+      setStatus(
+        result.warnings.length > 0 ? 'Расчёт выполнен с замечаниями' : 'Расчёт выполнен',
+        false,
+      );
+    } catch (error) {
+      showError(`Ошибка расчёта: ${error instanceof Error ? error.message : String(error)}`);
+      setStatus('Ошибка расчёта', false);
+    }
+  };
+
+  const recalc = debounce(update, RECALC_DELAY_MS);
+  const schedule = (): void => {
+    setStatus('Пересчёт…', true);
+    recalc();
+  };
+
+  fields.element.addEventListener('input', schedule);
+  fields.element.addEventListener('change', schedule);
+
+  update();
+
+  return root;
+}
