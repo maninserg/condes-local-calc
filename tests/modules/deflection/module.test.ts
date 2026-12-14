@@ -1,5 +1,5 @@
 /**
- * Тесты модуля «Прогиб изгибаемого элемента по СП 63».
+ * Тесты модуля «Расчет балки по прогибам».
  *
  * Эталон — пример 44 пособия к СП 63 (стр. 227–228):
  * плита b = 100 см (1000 мм), h = 20 см (200 мм), h0 = 17,3 см (a = 27 мм),
@@ -56,7 +56,7 @@ describe('описание модуля', () => {
     expect(S_CANTILEVER).toBeCloseTo(1 / 4, 6);
   });
 
-  it('есть три схемы опирания и верхняя арматура над опорами', () => {
+  it('есть три схемы опирания и верхняя арматура над опорами, включая 0 стержней', () => {
     const support = deflection.params.find((p) => p.id === 'support');
     expect(support?.kind).toBe('select');
     expect(support?.default).toBe('pinned');
@@ -72,6 +72,27 @@ describe('описание модуля', () => {
     expect(area.asTop).toBeCloseTo(5 * 1.131, 3);
     const norm = deflection.normalize?.({ ...area, asTopN: '3', asTopD: '20' });
     expect(norm?.asTop).toBeCloseTo(3 * 3.142, 3);
+    const topParam = deflection.params.find((p) => p.id === 'asTopN');
+    expect(topParam?.options?.[0]?.value).toBe('0');
+    const zero = deflection.normalize?.({ ...area, asTopN: '0', asTopD: '12' });
+    expect(zero?.asTop).toBe(0);
+  });
+
+  it('при верхней арматуре 0 стержней шарнирная схема считается без неё', () => {
+    const v = values({ asTopN: '0', asTopD: '12' });
+    const result = deflection.compute(v);
+    expect(result.ok).toBe(true);
+    expect(rowNumber('Приведённый момент инерции Ired', v)).toBeCloseTo(73263, -2);
+    expect(rowNumber('Прогиб без учёта трещин f_un', v)).toBeCloseTo(17.5, 1);
+    expect(result.figures?.[0]?.svg ?? '').toContain('A’s = 0 (не задана)');
+  });
+
+  it('для заделки и консоли при 0 стержней сверху выдаётся ошибка', () => {
+    const fixed = deflection.compute(values({ support: 'fixed', asTopN: '0' }));
+    expect(fixed.ok).toBe(false);
+    expect(fixed.warnings.join(' ')).toContain('верхнюю арматуру');
+    const cant = deflection.compute(values({ support: 'cantilever', asTopN: '0' }));
+    expect(cant.ok).toBe(false);
   });
 
   it('по умолчанию класс бетона B25, диаметр Ø12, площадь As считается по количеству и диаметру', () => {
@@ -280,8 +301,8 @@ describe('проверка ввода', () => {
     expect(deflection.compute(values({ qFull: -1 })).ok).toBe(false);
     expect(deflection.compute(values({ concrete: 'B99' })).ok).toBe(false);
     expect(deflection.compute(values({ support: 'unknown' })).ok).toBe(false);
-    expect(deflection.compute(values({ asTopN: '0' })).ok).toBe(false);
-    expect(deflection.compute(values({ asTopD: 7 })).ok).toBe(false);
+    expect(deflection.compute(values({ asTopN: '11' })).ok).toBe(false);
+    expect(deflection.compute(values({ asTopN: '2', asTopD: 7 })).ok).toBe(false);
     expect(deflection.compute(values({ duration: 'long', qLong: 0 })).ok).toBe(false);
   });
 });

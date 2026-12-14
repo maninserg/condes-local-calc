@@ -196,6 +196,7 @@ export function renderDeflectionDiagram(d: DeflectionDiagramData): string {
   const yBar = SY + SH - (d.aMm / d.hMm) * SH;
   const yBarTop = SY + (d.aMm / d.hMm) * SH;
   const drawBars = (count: number, y: number): void => {
+    if (count <= 0) return;
     const n = Math.max(1, Math.round(count));
     const r = Math.min(4.2, Math.max(1.6, SW / (n * 2.5)));
     for (let i = 0; i < n; i += 1) {
@@ -208,7 +209,10 @@ export function renderDeflectionDiagram(d: DeflectionDiagramData): string {
   drawBars(d.asN, yBar);
   drawBars(d.asTopN, yBarTop);
   const barLabel = `As = ${d.asN}Ø${fmtNumber(d.asD, 0)} · ${fmtNumber(d.asCm2, 3)} см²`;
-  const topBarLabel = `A’s = ${d.asTopN}Ø${fmtNumber(d.asTopD, 0)} · ${fmtNumber(d.asTopCm2, 3)} см²`;
+  const topBarLabel =
+    d.asTopN > 0
+      ? `A’s = ${d.asTopN}Ø${fmtNumber(d.asTopD, 0)} · ${fmtNumber(d.asTopCm2, 3)} см²`
+      : 'A’s = 0 (не задана)';
 
   // --- размеры b, h, h0, a ---
   const yBdim = SY + SH + 22;

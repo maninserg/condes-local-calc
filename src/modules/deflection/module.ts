@@ -1,5 +1,5 @@
 /**
- * Прогиб изгибаемого железобетонного элемента (плита, балка) по СП 63.13330.
+ * Расчет балки по прогибам по СП 63.13330.
  *
  * Схемы опирания:
  *  - шарнирная (свободно опёртая балка): M = q·l²/8, S = 5/48;
@@ -35,8 +35,11 @@ import type { CalcModule, CalcResult, ParamValues, ResultGroup, ResultRow } from
 /** Диаметры стержней растянутой арматуры по ГОСТ 34028-2016. */
 export const DIAMETERS = BAR_SIZES.map((size) => size.d);
 
-/** Варианты количества стержней. */
+/** Варианты количества стержней нижней арматуры. */
 const COUNT_OPTIONS = Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
+
+/** Варианты количества стержней верхней арматуры (0 — не задана). */
+const TOP_COUNT_OPTIONS = Array.from({ length: 11 }, (_, i) => ({ value: String(i), label: String(i) }));
 
 /** Перевод: 1 тс = 9,80665 кН. */
 const KN_PER_TON = 9.80665;
@@ -312,7 +315,7 @@ function fixedMomentsKnc(
 export const deflection: CalcModule = {
   id: 'deflection',
   sectionId: 'rc',
-  title: 'Прогиб изгибаемого элемента по СП 63',
+  title: 'Расчет балки по прогибам',
   subtitle:
     'Шарнирная балка, заделка с двух сторон или консоль слева под равномерной нагрузкой: кривизна с трещинами, перераспределение моментов и проверка без трещин',
   standard: 'СП 63.13330.2018, п. 8.2.19–8.2.25; Пособие к СП 63, п. 4.17–4.25',
@@ -376,7 +379,7 @@ export const deflection: CalcModule = {
       label: 'Количество стержней верхней арматуры над опорами',
       kind: 'select',
       default: '5',
-      options: COUNT_OPTIONS,
+      options: TOP_COUNT_OPTIONS,
     },
     {
       id: 'asTopD',
@@ -443,7 +446,7 @@ export const deflection: CalcModule = {
     const round3 = (v: number): number => Math.round(v * 1000) / 1000;
     const bottom = barsAreaCm2(asD, asN);
     next.as = Number.isFinite(bottom) ? round3(bottom) : 0;
-    const top = barsAreaCm2(asTopD, asTopN);
+    const top = asTopN > 0 ? barsAreaCm2(asTopD, asTopN) : 0;
     next.asTop = Number.isFinite(top) ? round3(top) : 0;
     return next;
   },
@@ -479,16 +482,16 @@ export const deflection: CalcModule = {
       return failure('Количество стержней растянутой арматуры — от 1 до 10.');
     }
     if (!DIAMETERS.includes(asD)) return failure('Диаметр арматуры не из сортамента (ГОСТ 34028-2016).');
-    if (!Number.isInteger(asTopN) || asTopN < 1 || asTopN > 10) {
-      return failure('Количество стержней верхней арматуры — от 1 до 10.');
+    if (!Number.isInteger(asTopN) || asTopN < 0 || asTopN > 10) {
+      return failure('Количество стержней верхней арматуры — от 0 до 10.');
     }
-    if (!DIAMETERS.includes(asTopD)) {
+    if (asTopN > 0 && !DIAMETERS.includes(asTopD)) {
       return failure('Диаметр верхней арматуры не из сортамента (ГОСТ 34028-2016).');
     }
     const asCm2 = barsAreaCm2(asD, asN);
-    const asTopCm2 = barsAreaCm2(asTopD, asTopN);
+    const asTopCm2 = asTopN > 0 ? barsAreaCm2(asTopD, asTopN) : 0;
     if (!Number.isFinite(asCm2) || asCm2 <= 0) return failure('Площадь арматуры As должна быть положительной.');
-    if (!Number.isFinite(asTopCm2) || asTopCm2 <= 0) {
+    if (asTopN > 0 && (!Number.isFinite(asTopCm2) || asTopCm2 <= 0)) {
       return failure('Площадь верхней арматуры A’s должна быть положительной.');
     }
     if (!Number.isFinite(qFullTm) || qFullTm < 0 || !Number.isFinite(qLongTm) || qLongTm < 0) {
@@ -503,6 +506,9 @@ export const deflection: CalcModule = {
     const duration = durationRaw;
     const support: DeflectionSupport = supportRaw;
     if (duration === 'long' && qLongTm <= 0) return failure('Для длительного действия задайте q_l > 0.');
+    if ((support === 'fixed' || support === 'cantilever') && asTopCm2 <= 0) {
+      return failure('Для выбранной схемы задайте верхнюю арматуру над опорами (A’s > 0).');
+    }
 
     // единицы пособия: см, кН, кН/см², кН·см
     const b = bMm / 10;
@@ -524,15 +530,18 @@ export const deflection: CalcModule = {
       concrete.rbtSer,
       duration,
     );
-    const hogSection = makeCrackingSection(
-      asTopCm2,
-      b,
-      h,
-      h0,
-      concrete.rbSer,
-      concrete.rbtSer,
-      duration,
-    );
+    const hogSection =
+      asTopCm2 > 0
+        ? makeCrackingSection(
+            asTopCm2,
+            b,
+            h,
+            h0,
+            concrete.rbSer,
+            concrete.rbtSer,
+            duration,
+          )
+        : sagSection;
 
     const mFreeKnm = (qKnm * lM * lM) / 8;
     let mMidKnm = mFreeKnm;
