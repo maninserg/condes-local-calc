@@ -1,0 +1,289 @@
+/**
+ * Тесты модуля «Сечение ЖБ по НДМ».
+ *
+ * Эталоны — примеры из книги:
+ *   Трекин Н.Н., Алексейцев А.В., Бобров В.В., Домарова Е.В. «Расчёт железобетонных
+ *   изгибаемых конструкций на основе нелинейной деформационной модели», МГСУ, 2023.
+ *
+ *  - Пример 2.1 (стр. 29–32): b=250, h=700, a=50, B25, A400, As=2413 мм², M=100 кН·м —
+ *    σs = 72,233 МПа, εs = 0,00036, 1/r = 8,66·10⁻⁴ 1/м, прочность обеспечена.
+ *  - Пример 2.2 (стр. 33–34): b=300, h=700, a=70, a'=30, B20, A400, As=4826 мм²,
+ *    A's=339 мм² — предельная несущая способность M = 645 кН·м.
+ *  - Пример 2.3 — внецентренное сжатие (N ≠ 0), в модуль не входит.
+ */
+
+import { describe, expect, it } from 'vitest';
+import {
+  concreteStress,
+  ndmBending,
+  ndmCapacity,
+  steelStress,
+  type NdmSection,
+} from '../../../src/modules/ndm-bending/module';
+import type { ResultRow } from '../../../src/core/types';
+
+/** Все строки результата модуля. */
+function allRows(values: Record<string, number | string>): ResultRow[] {
+  return ndmBending.compute(values).groups.flatMap((group) => [...group.rows]);
+}
+
+/** Строка по подписи в указанной группе (подписи в группах повторяются). */
+function rowIn(
+  groupTitle: string,
+  label: string,
+  values: Record<string, number | string>,
+): ResultRow | undefined {
+  const group = ndmBending.compute(values).groups.find((item) => item.title === groupTitle);
+  return group?.rows.find((item) => item.label === label);
+}
+
+/** Значение строки по подписи (первое вхождение). */
+function row(label: string, values: Record<string, number | string>): ResultRow | undefined {
+  return allRows(values).find((item) => item.label === label);
+}
+
+/** Числовое значение строки (первое вхождение). */
+function rowNumber(label: string, values: Record<string, number | string>): number {
+  return Number(row(label, values)?.value);
+}
+
+/** Числовое значение строки в указанной группе. */
+function rowNumberIn(groupTitle: string, label: string, values: Record<string, number | string>): number {
+  return Number(rowIn(groupTitle, label, values)?.value);
+}
+
+/** Пример 2.1 из книги: проверка при M = 100 кН·м. */
+const EX21 = {
+  b: 250,
+  h: 700,
+  a: 50,
+  as: 24.13,
+  asTop: 0,
+  aTop: 30,
+  concrete: 'B25',
+  rebar: 'A400',
+  moment: 100,
+};
+
+/** Пример 2.2 из книги: предельная несущая способность. */
+const EX22 = {
+  b: 300,
+  h: 700,
+  a: 70,
+  as: 48.26,
+  asTop: 3.39,
+  aTop: 30,
+  concrete: 'B20',
+  rebar: 'A400',
+  moment: 0,
+};
+
+describe('диаграммы материалов', () => {
+  it('бетон B25: σb1 = 0,6Rb = 8,7 МПа при εb1 = 0,00029', () => {
+    const eb1 = (0.6 * 14.5) / 30000;
+    expect(concreteStress(eb1, 14.5, 30000)).toBeCloseTo(8.7, 3);
+    expect(concreteStress(0.000145, 14.5, 30000)).toBeCloseTo(4.35, 3);
+  });
+
+  it('бетон выходит на Rb при εb0 = 0,002 и держит площадку до εb2', () => {
+    expect(concreteStress(0.002, 14.5, 30000)).toBeCloseTo(14.5, 2);
+    expect(concreteStress(0.0035, 14.5, 30000)).toBeCloseTo(14.5, 2);
+  });
+
+  it('растянутый бетон не учитывается', () => {
+    expect(concreteStress(-0.0001, 14.5, 30000)).toBe(0);
+  });
+
+  it('арматура A400: линейно до Rs = 350 МПа, далее площадка', () => {
+    expect(steelStress(0.001, 350, 350, 200000)).toBeCloseTo(200, 2);
+    expect(steelStress(0.00175, 350, 350, 200000)).toBeCloseTo(350, 2);
+    expect(steelStress(0.005, 350, 350, 200000)).toBe(350);
+    expect(steelStress(-0.005, 350, 350, 200000)).toBe(-350);
+  });
+});
+
+describe('пример 2.2 из книги: несущая способность', () => {
+  it('предельный момент ≈ 645 кН·м (расхождение до 2 % из-за итераций книги)', () => {
+    const moment = rowNumber('Предельный момент M_ult (НДМ)', EX22);
+
+    expect(ndmBending.compute(EX22).ok).toBe(true);
+    expect(Math.abs(moment - 645) / 645).toBeLessThan(0.02);
+  });
+
+  it('предельное состояние ограничено деформацией бетона εb2 = 0,0035', () => {
+    const values = EX22;
+    expect(rowNumber('Деформация бетона εb', values)).toBeCloseTo(0.0035, 4);
+    expect(row('Ограничивающий фактор', values)?.value).toContain('бетон');
+  });
+
+  it('момент M = 630 кН·м из условия книги — прочность обеспечена', () => {
+    const result = ndmBending.compute({ ...EX22, moment: 630 });
+    const check = result.groups
+      .flatMap((group) => group.rows)
+      .find((item) => item.label === 'Прочность при M');
+
+    expect(check?.value).toBe('обеспечена');
+  });
+
+  it('момент выше предельного — прочность не обеспечена', () => {
+    const result = ndmBending.compute({ ...EX22, moment: 700 });
+    const check = result.groups
+      .flatMap((group) => group.rows)
+      .find((item) => item.label === 'Прочность при M');
+
+    expect(check?.value).toBe('не обеспечена');
+    expect(result.warnings.join(' ')).toContain('превышает предельный');
+  });
+});
+
+describe('пример 2.1 из книги: проверка при M = 100 кН·м', () => {
+  it('прочность обеспечена', () => {
+    const result = ndmBending.compute(EX21);
+    const check = result.groups
+      .flatMap((group) => group.rows)
+      .find((item) => item.label === 'Прочность при M');
+
+    expect(result.ok).toBe(true);
+    expect(check?.value).toBe('обеспечена');
+  });
+
+  it('напряжение в арматуре ≈ 72,2 МПа (книга: 72,233 МПа)', () => {
+    const sigma = rowNumberIn('Проверка при заданном моменте', 'Напряжение в арматуре σs', EX21);
+    expect(Math.abs(sigma - 72.233) / 72.233).toBeLessThan(0.02);
+  });
+
+  it('кривизна ≈ 8,66·10⁻⁴ 1/м (книга: 8,66·10⁻⁴)', () => {
+    const k = rowNumberIn('Проверка при заданном моменте', 'Кривизна 1/r', EX21);
+    expect(Math.abs(k - 8.66e-4) / 8.66e-4).toBeLessThan(0.02);
+  });
+
+  it('деформация арматуры ≈ 0,00036 (книга: 0,00036)', () => {
+    const eps = rowNumberIn('Проверка при заданном моменте', 'Деформация арматуры εs', EX21);
+    expect(Math.abs(eps - 0.00036) / 0.00036).toBeLessThan(0.02);
+  });
+
+  it('деформация бетона на сжатой грани ≈ 0,00019 (книга: 0,0001916)', () => {
+    const eps = rowNumberIn('Проверка при заданном моменте', 'Деформация бетона εb', EX21);
+    expect(eps).toBeGreaterThan(0.00015);
+    expect(eps).toBeLessThan(0.00023);
+  });
+
+  it('предельный момент сечения больше приложенного M = 100 кН·м', () => {
+    const cap = ndmCapacity({
+      b: 250,
+      h: 700,
+      a: 50,
+      aTop: 0,
+      as: 2413,
+      asTop: 0,
+      rb: 14.5,
+      eb: 30000,
+      rs: 350,
+      es: 200000,
+    } satisfies NdmSection);
+
+    expect(cap.moment).toBeGreaterThan(100);
+  });
+});
+
+describe('сверка с ранее выполненным расчётом балки Б-1', () => {
+  const B1 = {
+    b: 300,
+    h: 500,
+    a: 50,
+    as: 9.42,
+    asTop: 0,
+    aTop: 30,
+    concrete: 'B25',
+    rebar: 'A500',
+    moment: 0,
+  };
+
+  it('НДМ даёт ≈ 164,3 кН·м (допуск 1 %)', () => {
+    const moment = rowNumber('Предельный момент M_ult (НДМ)', B1);
+    expect(Math.abs(moment - 164.3) / 164.3).toBeLessThan(0.01);
+  });
+
+  it('расходится с классическим расчётом по п. 8.1.2 не более чем на 1 %', () => {
+    const ndm = rowNumber('Предельный момент M_ult (НДМ)', B1);
+    // классика: x = Rs·As/(Rb·b), Mu = Rb·b·x·(h0 − x/2)
+    const as = 942.4778;
+    const h0 = 450;
+    const x = (435 * as) / (14.5 * 300);
+    const classic = (14.5 * 300 * x * (h0 - x / 2)) / 1e6;
+
+    expect(Math.abs(ndm - classic) / classic).toBeLessThan(0.01);
+  });
+});
+
+describe('влияние параметров', () => {
+  const base = { ...EX22 };
+
+  it('сжатая арматура повышает несущую способность', () => {
+    const without = rowNumber('Предельный момент M_ult (НДМ)', { ...base, asTop: 0 });
+    const withTop = rowNumber('Предельный момент M_ult (НДМ)', base);
+
+    expect(withTop).toBeGreaterThan(without);
+  });
+
+  it('более прочный бетон повышает несущую способность', () => {
+    const b20 = rowNumber('Предельный момент M_ult (НДМ)', base);
+    const b40 = rowNumber('Предельный момент M_ult (НДМ)', { ...base, concrete: 'B40' });
+
+    expect(b40).toBeGreaterThan(b20);
+  });
+
+  it('больше растянутой арматуры — больше момент', () => {
+    const less = rowNumber('Предельный момент M_ult (НДМ)', { ...base, as: 20 });
+    const more = rowNumber('Предельный момент M_ult (НДМ)', { ...base, as: 60 });
+
+    expect(more).toBeGreaterThan(less);
+  });
+
+  it('большее a (меньше h0) снижает несущую способность', () => {
+    const a70 = rowNumber('Предельный момент M_ult (НДМ)', base);
+    const a120 = rowNumber('Предельный момент M_ult (НДМ)', { ...base, a: 120 });
+
+    expect(a120).toBeLessThan(a70);
+  });
+
+  it('при очень малом армировании предел определяет арматура, а не бетон', () => {
+    const weak = { ...base, as: 2 };
+    const result = ndmBending.compute(weak);
+
+    expect(row('Ограничивающий фактор', weak)?.value).toContain('арматура');
+    expect(result.warnings.join(' ')).toContain('0,025');
+  });
+});
+
+describe('проверка ввода', () => {
+  it('отказывает, если a ≥ h', () => {
+    const result = ndmBending.compute({ ...EX22, a: 700 });
+    expect(result.ok).toBe(false);
+    expect(result.warnings[0]).toContain('меньше h');
+  });
+
+  it('отказывает при нулевой растянутой арматуре', () => {
+    const result = ndmBending.compute({ ...EX22, as: 0 });
+    expect(result.ok).toBe(false);
+  });
+
+  it('отказывает, если сжатая и растянутая арматура пересекаются', () => {
+    const result = ndmBending.compute({ ...EX22, aTop: 660 });
+    expect(result.ok).toBe(false);
+    expect(result.warnings[0]).toContain('не пересекаться');
+  });
+
+  it('отказывает при отрицательном моменте и неизвестном классе', () => {
+    expect(ndmBending.compute({ ...EX22, moment: -5 }).ok).toBe(false);
+    expect(ndmBending.compute({ ...EX22, concrete: 'B99' }).ok).toBe(false);
+  });
+
+  it('поясняет модель и источники в примечаниях', () => {
+    const notes = ndmBending.compute(EX22).notes.join(' ');
+
+    expect(notes).toContain('8.1.20');
+    expect(notes).toContain('Трекин');
+    expect(notes).toContain('растянутой зоны в расчёте прочности не учитывается');
+  });
+});
