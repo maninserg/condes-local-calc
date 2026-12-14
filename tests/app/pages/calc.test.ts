@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderCalcPage } from '../../../src/app/pages/calc';
 import { sampleModule } from '../../fixtures/sample-module';
+import { rebarSmear } from '../../../src/modules/rebar-smear/module';
 
 /** Вводит значение в поле и сообщает странице об изменении. */
 function type(page: HTMLElement, id: string, value: string): void {
@@ -133,5 +134,65 @@ describe('renderCalcPage', () => {
 
     expect(page.querySelector('.notice--error')?.textContent).toContain('нет данных');
     expect(page.querySelector('.results__status')?.textContent).toContain('Ошибка');
+  });
+});
+
+describe('renderCalcPage с модулем размазывания', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const initial = { l1: 1, l2: 0.5, l3: 0.5, a1: 3, a2: 2, a3: 2 };
+
+  it('обнуляет и блокирует площадь, когда длина обнулена', () => {
+    const page = renderCalcPage({ module: rebarSmear, initialValues: initial });
+    const area = page.querySelector<HTMLInputElement>('#param-a1');
+
+    expect(area?.value).toBe('3');
+    expect(area?.disabled).toBe(false);
+
+    type(page, 'l1', '0');
+    vi.advanceTimersByTime(200);
+
+    expect(area?.value).toBe('0');
+    expect(area?.disabled).toBe(true);
+    // (0,5·2 + 0,5·2) / 1 = 2
+    expect(page.querySelector('.card__value')?.textContent).toBe('2,00');
+  });
+
+  it('разблокирует поле, когда длину вернули', () => {
+    const page = renderCalcPage({ module: rebarSmear, initialValues: initial });
+    const area = page.querySelector<HTMLInputElement>('#param-a1');
+
+    type(page, 'l1', '0');
+    vi.advanceTimersByTime(200);
+    type(page, 'l1', '1');
+    vi.advanceTimersByTime(200);
+
+    expect(area?.disabled).toBe(false);
+    expect(area?.value).toBe('0');
+  });
+
+  it('считает для одного элемента', () => {
+    const page = renderCalcPage({
+      module: rebarSmear,
+      initialValues: { l1: 2, l2: 0, l3: 0, a1: 2.5, a2: 0, a3: 0 },
+    });
+
+    expect(page.querySelector('.card__value')?.textContent).toBe('2,50');
+    expect(page.textContent).toContain('1 из 3');
+  });
+
+  it('показывает ошибку, когда все длины нулевые', () => {
+    const page = renderCalcPage({
+      module: rebarSmear,
+      initialValues: { l1: 0, l2: 0, l3: 0, a1: 0, a2: 0, a3: 0 },
+    });
+
+    expect(page.querySelector('.notice--error')?.textContent).toContain('нечего осреднять');
   });
 });

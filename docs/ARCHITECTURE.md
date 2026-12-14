@@ -41,9 +41,15 @@ interface CalcModule {
   readonly params: readonly ParamDef[];
   readonly tolerancePercent?: number;
   compute(values: ParamValues): CalcResult;
+  normalize?(values: ParamValues): ParamValues;   // приведение зависимых полей
   report?(values, result): readonly ResultGroup[];
 }
 ```
+
+`normalize` нужен, когда одно поле зависит от другого. Модуль возвращает
+приведённые значения (например, обнуляет площадь элемента с нулевой длиной),
+страница применяет их обратно в форму и блокирует зависимое поле — чтобы человек
+не набирал число, которое всё равно будет пересчитано.
 
 Следствия такого контракта:
 

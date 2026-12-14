@@ -16,6 +16,10 @@ export interface FieldControl {
   readonly element: HTMLElement;
   /** Текущее значение. */
   read(): ParamValue;
+  /** Записать значение в поле (программно). */
+  setValue(value: ParamValue): void;
+  /** Заблокировать или разблокировать ввод. */
+  setDisabled(disabled: boolean): void;
   /** Подсветить ошибку или снять её (`null`). */
   setError(message: string | null): void;
 }
@@ -94,7 +98,16 @@ export function createField(def: ParamDef, initial?: ParamValue): FieldControl {
     error.hidden = false;
   };
 
-  return { def, element: wrapper, read, setError };
+  const setValue = (next: ParamValue): void => {
+    control.value = String(next);
+  };
+
+  const setDisabled = (disabled: boolean): void => {
+    control.disabled = disabled;
+    wrapper.classList.toggle('field--locked', disabled);
+  };
+
+  return { def, element: wrapper, read, setValue, setDisabled, setError };
 }
 
 /**

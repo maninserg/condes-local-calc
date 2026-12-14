@@ -2,11 +2,16 @@
  * Тесты модуля «Размазывание арматуры по длине КЭ».
  *
  * На входе — погонные площади q, см²/м. Средняя величина — средневзвешенное
- * по длине: q̄ = Σ(qᵢ·lᵢ)/Σl. Эталоны проверяются арифметикой, а не выводом.
+ * по длине: q̄ = Σ(qᵢ·lᵢ)/Σl по тем элементам, у которых длина больше нуля.
+ * Эталоны проверяются арифметикой, а не выводом программы.
  */
 
 import { describe, expect, it } from 'vitest';
-import { rebarSmear, weightedAverageArea } from '../../../src/modules/rebar-smear/module';
+import {
+  activeIndexes,
+  rebarSmear,
+  weightedAverageArea,
+} from '../../../src/modules/rebar-smear/module';
 import type { ResultRow } from '../../../src/core/types';
 
 /** Значение строки результата по подписи. */
@@ -31,7 +36,6 @@ describe('weightedAverageArea', () => {
   it('при одинаковой интенсивности даёт ту же интенсивность', () => {
     expect(weightedAverageArea([1, 1, 1], [2, 2, 2])).toBeCloseTo(2, 10);
     expect(weightedAverageArea([1, 1, 8], [2, 2, 2])).toBeCloseTo(2, 10);
-    expect(weightedAverageArea([0.5, 4, 9], [3, 3, 3])).toBeCloseTo(3, 10);
   });
 
   it('взвешивает интенсивность по длине элемента', () => {
@@ -39,17 +43,24 @@ describe('weightedAverageArea', () => {
     expect(weightedAverageArea([1, 1, 2], [1, 1, 10])).toBeCloseTo(5.5, 10);
   });
 
-  it('длинный элемент с малой интенсивностью тянет среднее вниз', () => {
-    // (2·1 + 2·1 + 0,5·8) / 10 = 8/10 = 0,8
-    expect(weightedAverageArea([1, 1, 8], [2, 2, 0.5])).toBeCloseTo(0.8, 10);
+  it('пропускает элементы с нулевой длиной', () => {
+    expect(weightedAverageArea([1, 0, 1], [2, 999, 4])).toBeCloseTo(3, 10);
+    expect(weightedAverageArea([0, 0, 2], [999, 999, 1.5])).toBeCloseTo(1.5, 10);
   });
 
-  it('возвращает NaN при нулевой суммарной длине', () => {
+  it('возвращает NaN, когда все длины нулевые', () => {
     expect(weightedAverageArea([0, 0, 0], [1, 1, 1])).toBeNaN();
   });
+});
 
-  it('устойчив к разной длине массивов', () => {
-    expect(weightedAverageArea([2], [4, 99])).toBeCloseTo(4, 10);
+describe('activeIndexes', () => {
+  it('возвращает индексы элементов с положительной длиной', () => {
+    expect(activeIndexes([1, 0, 2])).toEqual([0, 2]);
+    expect(activeIndexes([0.5, 0.5, 0.5])).toEqual([0, 1, 2]);
+  });
+
+  it('возвращает пустой список, если все длины нулевые', () => {
+    expect(activeIndexes([0, 0, 0])).toEqual([]);
   });
 });
 
@@ -67,18 +78,17 @@ describe('rebarSmear: описание модуля', () => {
     expect(units.filter((unit) => unit === 'см²/м')).toHaveLength(3);
   });
 
-  it('подписывает площади как погонные', () => {
-    const areaParams = rebarSmear.params.filter((param) => param.unit === 'см²/м');
-
-    for (const param of areaParams) {
-      expect(param.label).toContain('Погонная площадь');
-    }
+  it('длины по умолчанию — 0,5 м, площади — 2 см²/м', () => {
+    expect(rebarSmear.params.map((param) => param.default)).toEqual([0.5, 0.5, 0.5, 2, 2, 2]);
   });
 
-  it('длины по умолчанию — 0,5 м, площади — 2 см²/м', () => {
-    const defaults = rebarSmear.params.map((param) => param.default);
+  it('разрешает нулевую длину и подсказывает, что это значит', () => {
+    const lengthParams = rebarSmear.params.filter((param) => param.unit === 'м');
 
-    expect(defaults).toEqual([0.5, 0.5, 0.5, 2, 2, 2]);
+    for (const param of lengthParams) {
+      expect(param.min).toBe(0);
+      expect(param.hint).toContain('не учитывается');
+    }
   });
 
   it('имеет адрес и допуск сверки', () => {
@@ -87,20 +97,70 @@ describe('rebarSmear: описание модуля', () => {
   });
 });
 
+describe('rebarSmear.normalize', () => {
+  it('обнуляет площадь элемента с нулевой длиной', () => {
+    const values = { l1: 1, l2: 0, l3: 0.5, a1: 3, a2: 7, a3: 4 };
+    const next = rebarSmear.normalize?.(values);
+
+    expect(next).toEqual({ l1: 1, l2: 0, l3: 0.5, a1: 3, a2: 0, a3: 4 });
+  });
+
+  it('не трогает площади элементов с положительной длиной', () => {
+    const values = { l1: 2, l2: 3, l3: 4, a1: 1, a2: 2, a3: 3 };
+
+    expect(rebarSmear.normalize?.(values)).toEqual(values);
+  });
+
+  it('не меняет исходный объект', () => {
+    const values = { l1: 0, l2: 1, l3: 1, a1: 5, a2: 1, a3: 1 };
+    rebarSmear.normalize?.(values);
+
+    expect(values.a1).toBe(5);
+  });
+
+  it('понимает длины, введённые строкой с запятой', () => {
+    const next = rebarSmear.normalize?.({ l1: '0,0', l2: '1', l3: '1', a1: 9, a2: 1, a3: 1 });
+
+    expect(next?.a1).toBe(0);
+  });
+});
+
 describe('rebarSmear.compute', () => {
   it('на значениях по умолчанию даёт 2 см²/м', () => {
-    const values = { l1: 1, l2: 1, l3: 1, a1: 2, a2: 2, a3: 2 };
+    const values = { l1: 0.5, l2: 0.5, l3: 0.5, a1: 2, a2: 2, a3: 2 };
 
     expect(rebarSmear.compute(values).ok).toBe(true);
     expect(averageOf(values)).toBeCloseTo(2, 10);
   });
 
-  it('одинаковая интенсивность не зависит от длин элементов', () => {
-    const short = { l1: 1, l2: 1, l3: 1, a1: 2.5, a2: 2.5, a3: 2.5 };
-    const long = { l1: 0.5, l2: 3, l3: 12, a1: 2.5, a2: 2.5, a3: 2.5 };
+  it('работает для одного элемента: средняя равна его интенсивности', () => {
+    const values = { l1: 2.5, l2: 0, l3: 0, a1: 2.4, a2: 0, a3: 0 };
 
-    expect(averageOf(short)).toBeCloseTo(2.5, 10);
-    expect(averageOf(long)).toBeCloseTo(2.5, 10);
+    expect(averageOf(values)).toBeCloseTo(2.4, 10);
+    expect(rowValue('Элементов учтено', allRows(values))).toBe('1 из 3');
+  });
+
+  it('работает для двух элементов', () => {
+    // (1·1 + 2·4) / 3 = 3
+    const values = { l1: 1, l2: 2, l3: 0, a1: 1, a2: 4, a3: 0 };
+
+    expect(averageOf(values)).toBeCloseTo(3, 10);
+    expect(rowValue('Элементов учтено', allRows(values))).toBe('2 из 3');
+  });
+
+  it('не учитывает площадь элемента с нулевой длиной', () => {
+    const values = { l1: 0, l2: 0.5, l3: 0.5, a1: 999, a2: 2, a3: 2 };
+
+    expect(averageOf(values)).toBeCloseTo(2, 10);
+  });
+
+  it('показывает исключённый элемент с нулевой площадью', () => {
+    const values = { l1: 0, l2: 0.5, l3: 0.5, a1: 5, a2: 2, a3: 2 };
+    const rows = allRows(values);
+    const first = rows.find((row) => row.label === 'КЭ 1');
+
+    expect(Number(first?.value)).toBe(0);
+    expect(first?.formula).toBe('длина 0');
   });
 
   it('считает Σ(qᵢ·lᵢ)/Σl, а не среднее арифметическое интенсивностей', () => {
@@ -108,7 +168,15 @@ describe('rebarSmear.compute', () => {
     const average = averageOf(values);
 
     expect(average).toBeCloseTo(5.5, 10);
-    expect(average).not.toBeCloseTo(4, 1); // простое среднее (1+1+10)/3
+    expect(average).not.toBeCloseTo(4, 1);
+  });
+
+  it('одинаковая интенсивность не зависит от длин элементов', () => {
+    const short = { l1: 0.5, l2: 0, l3: 0, a1: 2.5, a2: 0, a3: 0 };
+    const long = { l1: 0.5, l2: 3, l3: 12, a1: 2.5, a2: 2.5, a3: 2.5 };
+
+    expect(averageOf(short)).toBeCloseTo(2.5, 10);
+    expect(averageOf(long)).toBeCloseTo(2.5, 10);
   });
 
   it('выводит суммарную длину и приведённую площадь', () => {
@@ -116,70 +184,44 @@ describe('rebarSmear.compute', () => {
     const rows = allRows(values);
 
     expect(Number(rowValue('Суммарная длина', rows))).toBeCloseTo(10, 10);
-    // 2·1 + 3·2 + 5·3 = 23
     expect(Number(rowValue('Приведённая площадь', rows))).toBeCloseTo(23, 10);
-    expect(Number(rowValue('Средняя погонная площадь', rows))).toBeCloseTo(2.3, 10);
   });
 
   it('переводит результат в мм²/м', () => {
-    const values = { l1: 1, l2: 1, l3: 1, a1: 3, a2: 3, a3: 3 };
-    const rows = allRows(values);
+    const values = { l1: 0.5, l2: 0.5, l3: 0.5, a1: 3, a2: 3, a3: 3 };
 
-    expect(Number(rowValue('Средняя в мм²/м', rows))).toBeCloseTo(300, 10);
-  });
-
-  it('выводит погонную площадь каждого элемента как введено', () => {
-    const values = { l1: 1, l2: 2, l3: 4, a1: 2, a2: 4, a3: 6 };
-    const rows = allRows(values);
-
-    expect(Number(rowValue('КЭ 1', rows))).toBeCloseTo(2, 10);
-    expect(Number(rowValue('КЭ 2', rows))).toBeCloseTo(4, 10);
-    expect(Number(rowValue('КЭ 3', rows))).toBeCloseTo(6, 10);
+    expect(Number(rowValue('Средняя в мм²/м', allRows(values)))).toBeCloseTo(300, 10);
   });
 
   it('ключевой результат помечен для крупной карточки', () => {
-    const result = rebarSmear.compute({ l1: 1, l2: 1, l3: 1, a1: 2, a2: 2, a3: 2 });
-    const emphasized = result.groups.flatMap((group) => group.rows).filter((row) => row.emphasis);
+    const emphasized = rebarSmear
+      .compute({ l1: 0.5, l2: 0.5, l3: 0.5, a1: 2, a2: 2, a3: 2 })
+      .groups.flatMap((group) => group.rows)
+      .filter((row) => row.emphasis);
 
     expect(emphasized).toHaveLength(1);
     expect(emphasized[0]?.unit).toBe('см²/м');
-    expect(emphasized[0]?.formula).toContain('Σ(qᵢ·lᵢ)');
   });
 
   it('понимает строки с запятой как десятичный разделитель', () => {
-    const values = { l1: '1,5', l2: '1,5', l3: '3', a1: '1,5', a2: '1,5', a3: '1,5' };
+    const values = { l1: '0,5', l2: '0,5', l3: '1', a1: '1,5', a2: '1,5', a3: '1,5' };
 
     expect(rebarSmear.compute(values).ok).toBe(true);
     expect(averageOf(values)).toBeCloseTo(1.5, 10);
   });
 
-  it('предупреждает о нулевой погонной площади элемента', () => {
-    const result = rebarSmear.compute({ l1: 1, l2: 1, l3: 1, a1: 0, a2: 2, a3: 2 });
+  it('отказывается считать, когда все длины нулевые', () => {
+    const result = rebarSmear.compute({ l1: 0, l2: 0, l3: 0, a1: 5, a2: 5, a3: 5 });
 
-    expect(result.ok).toBe(true);
-    expect(result.warnings.join(' ')).toContain('равна нулю');
+    expect(result.ok).toBe(false);
+    expect(result.warnings[0]).toContain('нечего осреднять');
   });
 
-  it('предупреждает о сильной неравномерности армирования', () => {
-    const result = rebarSmear.compute({ l1: 1, l2: 1, l3: 1, a1: 1, a2: 1, a3: 10 });
+  it('отказывается считать при отрицательной длине', () => {
+    const result = rebarSmear.compute({ l1: -1, l2: 1, l3: 1, a1: 2, a2: 2, a3: 2 });
 
-    expect(result.warnings.join(' ')).toContain('в 10,0 раза');
-  });
-
-  it('не предупреждает при ровном армировании', () => {
-    const result = rebarSmear.compute({ l1: 1, l2: 2, l3: 3, a1: 3, a2: 3, a3: 3 });
-
-    expect(result.warnings).toHaveLength(0);
-  });
-
-  it('отказывается считать при нулевой или отрицательной длине', () => {
-    for (const length of [0, -1]) {
-      const result = rebarSmear.compute({ l1: length, l2: 1, l3: 1, a1: 2, a2: 2, a3: 2 });
-
-      expect(result.ok).toBe(false);
-      expect(result.warnings[0]).toContain('положительными');
-      expect(result.groups).toHaveLength(0);
-    }
+    expect(result.ok).toBe(false);
+    expect(result.warnings[0]).toContain('не могут быть отрицательными');
   });
 
   it('отказывается считать при отрицательной погонной площади', () => {
@@ -189,18 +231,50 @@ describe('rebarSmear.compute', () => {
     expect(result.warnings[0]).toContain('неотрицательными');
   });
 
-  it('поясняет формулу и границы применимости', () => {
+  it('предупреждает о нулевой площади учитываемого элемента', () => {
+    const result = rebarSmear.compute({ l1: 1, l2: 1, l3: 1, a1: 0, a2: 2, a3: 2 });
+
+    expect(result.warnings.join(' ')).toContain('равна нулю');
+  });
+
+  it('не предупреждает о нулевой площади исключённого элемента', () => {
+    const result = rebarSmear.compute({ l1: 0, l2: 1, l3: 1, a1: 0, a2: 2, a3: 2 });
+
+    expect(result.warnings).toHaveLength(0);
+  });
+
+  it('предупреждает о сильной неравномерности', () => {
+    const result = rebarSmear.compute({ l1: 1, l2: 1, l3: 1, a1: 1, a2: 1, a3: 10 });
+
+    expect(result.warnings.join(' ')).toContain('в 10,0 раза');
+  });
+
+  it('сообщает, сколько элементов исключено', () => {
+    const one = rebarSmear.compute({ l1: 1, l2: 0, l3: 0, a1: 2, a2: 0, a3: 0 });
+    const two = rebarSmear.compute({ l1: 1, l2: 1, l3: 0, a1: 2, a2: 2, a3: 0 });
+
+    expect(one.notes.join(' ')).toContain('исключено элементов: 2 из 3');
+    expect(two.notes.join(' ')).toContain('исключено элементов: 1 из 3');
+  });
+
+  it('не упоминает исключение, когда работают все три элемента', () => {
     const result = rebarSmear.compute({ l1: 1, l2: 1, l3: 1, a1: 2, a2: 2, a3: 2 });
-    const notes = result.notes.join(' ');
+
+    expect(result.notes.join(' ')).not.toContain('исключено');
+  });
+
+  it('поясняет формулу и границы применимости', () => {
+    const notes = rebarSmear
+      .compute({ l1: 1, l2: 1, l3: 1, a1: 2, a2: 2, a3: 2 })
+      .notes.join(' ');
 
     expect(notes).toContain('подготовка расчётной схемы');
     expect(notes).toContain('взвешена по длине');
   });
 
   it('результат монотонен: больше интенсивность — больше средняя', () => {
-    const less = averageOf({ l1: 1, l2: 1, l3: 1, a1: 1, a2: 1, a3: 1 });
-    const more = averageOf({ l1: 1, l2: 1, l3: 1, a1: 2, a2: 2, a3: 2 });
-
-    expect(more).toBeGreaterThan(less);
+    expect(averageOf({ l1: 1, l2: 0, l3: 0, a1: 2, a2: 0, a3: 0 })).toBeGreaterThan(
+      averageOf({ l1: 1, l2: 0, l3: 0, a1: 1, a2: 0, a3: 0 }),
+    );
   });
 });

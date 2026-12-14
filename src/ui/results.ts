@@ -18,7 +18,8 @@ export function renderResults(result: CalcResult): HTMLElement {
 
   for (const warning of result.warnings) {
     const notice = document.createElement('p');
-    notice.className = 'notice';
+    // Расчёт не выполнен — это ошибка, а не предупреждение: другой цвет и вес.
+    notice.className = result.ok ? 'notice' : 'notice notice--error';
     notice.textContent = warning;
     root.append(notice);
   }

@@ -130,7 +130,19 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
   };
 
   const update = (): void => {
-    const values = fields.read();
+    const entered = fields.read();
+    const values = module.normalize ? module.normalize(entered) : entered;
+
+    // Зависимые поля: модуль привёл значение — показываем его и блокируем ввод,
+    // чтобы человек не набирал число, которое всё равно будет обнулено.
+    for (const [id, control] of fields.controls) {
+      const target = values[id];
+      if (target === undefined) continue;
+      const differs = String(target) !== String(entered[id]);
+      if (differs) control.setValue(target);
+      control.setDisabled(differs);
+    }
+
     saveValues(module.id, values);
 
     const validation = validateValues(module.params, values);

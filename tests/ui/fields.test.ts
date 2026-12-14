@@ -138,3 +138,37 @@ describe('createFields', () => {
     }
   });
 });
+
+describe('setValue и setDisabled', () => {
+  it('setValue записывает значение в поле', () => {
+    const field = createField(numberParam);
+    field.setValue(150);
+
+    expect(field.read()).toBe(150);
+    expect(field.element.querySelector('input')?.value).toBe('150');
+  });
+
+  it('setDisabled блокирует ввод и помечает поле', () => {
+    const field = createField(numberParam);
+    field.setDisabled(true);
+
+    expect(field.element.querySelector('input')?.disabled).toBe(true);
+    expect(field.element.classList.contains('field--locked')).toBe(true);
+  });
+
+  it('setDisabled(false) снимает блокировку', () => {
+    const field = createField(numberParam);
+    field.setDisabled(true);
+    field.setDisabled(false);
+
+    expect(field.element.querySelector('input')?.disabled).toBe(false);
+    expect(field.element.classList.contains('field--locked')).toBe(false);
+  });
+
+  it('работает и для списка', () => {
+    const field = createField(selectParam);
+    field.setValue('B30');
+
+    expect(field.read()).toBe('B30');
+  });
+});
