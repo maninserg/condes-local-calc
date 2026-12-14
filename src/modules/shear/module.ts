@@ -22,6 +22,7 @@
  */
 
 import { fmtNumber } from '../../core/format';
+import { BAR_SIZES, barAreaCm2 } from '../../core/rebar-sortament';
 import type { CalcModule, CalcResult, ParamValues, ResultGroup } from '../../core/types';
 
 /** Перевод: 1 тс = 9,80665 кН = 9806,65 Н. */
@@ -152,6 +153,12 @@ export function computeShear(input: ShearInput): ShearResult {
   };
 }
 
+/** Диаметры хомутов по сортаменту ГОСТ 34028-2016, мм. */
+export const STIRRUP_DIAMETERS = BAR_SIZES.map((size) => size.d);
+
+/** Варианты количества срезов хомутов в сечении. */
+const SECTIONS_OPTIONS = [1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: String(n) }));
+
 /** Читает числовой параметр. */
 function toNumber(values: ParamValues, id: string): number {
   const raw = values[id];
@@ -203,7 +210,33 @@ export const shear: CalcModule = {
       default: 'A400',
       options: Object.keys(RSW).map((value) => ({ value, label: value })),
     },
-    { id: 'asw', label: 'Площадь хомутов Asw в сечении', unit: 'мм²', kind: 'number', default: 50.3, min: 0.1, max: 5000, step: 0.1 },
+    {
+      id: 'dsw',
+      label: 'Диаметр хомутов',
+      unit: 'мм',
+      kind: 'select',
+      default: '8',
+      options: STIRRUP_DIAMETERS.map((d) => ({ value: String(d), label: `Ø${d}` })),
+    },
+    {
+      id: 'nsw',
+      label: 'Количество срезов хомутов в сечении',
+      kind: 'select',
+      default: '2',
+      options: SECTIONS_OPTIONS,
+    },
+    {
+      id: 'asw',
+      label: 'Площадь хомутов Asw в сечении',
+      unit: 'мм²',
+      kind: 'number',
+      default: 100.6,
+      min: 0,
+      max: 100000,
+      step: 0.1,
+      derived: true,
+      hint: 'Считается: число срезов × площадь стержня (ГОСТ 34028-2016)',
+    },
     { id: 'sw', label: 'Шаг хомутов sw', unit: 'мм', kind: 'number', default: 100, min: 20, max: 1000, step: 10 },
     {
       id: 'q1',
@@ -220,13 +253,28 @@ export const shear: CalcModule = {
   ],
 
   /**
+   * Считает производное поле площади хомутов: число срезов × площадь стержня.
+   * @param values значения из формы
+   */
+  normalize(values: ParamValues): ParamValues {
+    const next: ParamValues = { ...values };
+    const dsw = toNumber(next, 'dsw');
+    const nsw = toNumber(next, 'nsw');
+    const areaCm2 = barAreaCm2(dsw);
+    const asw = areaCm2 === undefined || !Number.isFinite(nsw) || nsw <= 0 ? 0 : Math.round(nsw * areaCm2 * 1000) / 10;
+    next.asw = asw;
+    return next;
+  },
+
+  /**
    * Выполняет проверку прочности наклонного сечения.
    * @param values значения параметров
    */
   compute(values: ParamValues): CalcResult {
     const b = toNumber(values, 'b');
     const h0 = toNumber(values, 'h0');
-    const asw = toNumber(values, 'asw');
+    const dsw = toNumber(values, 'dsw');
+    const nsw = toNumber(values, 'nsw');
     const sw = toNumber(values, 'sw');
     const q1Tm = toNumber(values, 'q1');
     const qTon = toNumber(values, 'q');
@@ -238,7 +286,10 @@ export const shear: CalcModule = {
     if (!Number.isFinite(b) || b <= 0 || !Number.isFinite(h0) || h0 <= 0) {
       return failure('Размеры сечения b и h0 должны быть положительными.');
     }
-    if (!Number.isFinite(asw) || asw <= 0) return failure('Площадь хомутов Asw должна быть положительной.');
+    const areaCm2 = barAreaCm2(dsw);
+    if (areaCm2 === undefined) return failure('Диаметр хомутов не из сортамента (ГОСТ 34028-2016).');
+    if (!Number.isInteger(nsw) || nsw < 1 || nsw > 6) return failure('Количество срезов хомутов — от 1 до 6.');
+    const asw = nsw * areaCm2 * 100; // мм²
     if (!Number.isFinite(sw) || sw <= 0) return failure('Шаг хомутов sw должен быть положительным.');
     if (!Number.isFinite(q1Tm) || q1Tm < 0) return failure('Нагрузка q1 не может быть отрицательной.');
     if (!Number.isFinite(qTon) || qTon < 0) return failure('Поперечная сила Q не может быть отрицательной.');
@@ -319,6 +370,7 @@ export const shear: CalcModule = {
         rows: [
           { label: 'Qb — поперечная сила от бетона', value: nToTon(result.qb), unit: 'тс', formula: 'Mb / c', digits: 2 },
           { label: 'Qsw — поперечная сила от хомутов', value: nToTon(result.qswForce), unit: 'тс', formula: '0,75·qsw·c0', digits: 2 },
+          { label: 'Asw — площадь хомутов', value: asw, unit: 'мм²', formula: `${nsw}Ø${fmtNumber(dsw, 0)}`, digits: 1 },
           { label: 'qsw — интенсивность хомутов', value: result.qsw, unit: 'Н/мм', formula: 'Rsw·Asw / sw', digits: 1 },
           { label: 'Mb', value: result.mb / 1e6, unit: 'кН·м', formula: '1,5·Rbt·b·h0²', digits: 2 },
           { label: 'c — длина проекции', value: result.c, unit: 'мм', formula: 'по п. 8.1.33', digits: 0 },

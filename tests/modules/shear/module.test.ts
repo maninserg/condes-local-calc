@@ -88,6 +88,30 @@ describe('описание модуля', () => {
     expect(shear.params.find((p) => p.id === 'q')?.unit).toBe('тс');
     expect(shear.params.find((p) => p.id === 'q1')?.unit).toBe('тс/м');
   });
+
+  it('хомут: диаметр по сортаменту (по умолчанию Ø8), срезы (по умолчанию 2), площадь — производное поле', () => {
+    const dsw = shear.params.find((p) => p.id === 'dsw');
+    const nsw = shear.params.find((p) => p.id === 'nsw');
+    const asw = shear.params.find((p) => p.id === 'asw');
+
+    expect(dsw?.kind).toBe('select');
+    expect(dsw?.default).toBe('8');
+    expect(dsw?.options?.map((option) => option.value)).toContain('8');
+    expect(dsw?.options?.map((option) => option.value)).toContain('40');
+    expect(nsw?.default).toBe('2');
+    expect(nsw?.options?.map((option) => option.value)).toEqual(['1', '2', '3', '4', '5', '6']);
+    expect(asw?.derived).toBe(true);
+    expect(asw?.unit).toBe('мм²');
+    expect(asw?.default).toBeCloseTo(100.6, 1);
+  });
+
+  it('площадь хомутов в сечении вычисляется из диаметра и числа срезов', () => {
+    // 1×Ø8 = 0,503 см² = 50,3 мм²; 2×Ø8 = 100,6 мм²; 2×Ø12 = 2·1,131 = 226,2 мм²
+    expect(Number(shear.normalize?.({ dsw: '8', nsw: '1' })?.asw)).toBeCloseTo(50.3, 1);
+    expect(Number(shear.normalize?.({ dsw: '8', nsw: '2' })?.asw)).toBeCloseTo(100.6, 1);
+    expect(Number(shear.normalize?.({ dsw: '12', nsw: '2' })?.asw)).toBeCloseTo(226.2, 1);
+    expect(Number(shear.normalize?.({ dsw: '6', nsw: '1' })?.asw)).toBeCloseTo(28.3, 1);
+  });
 });
 
 describe('пример 12 пособия (ребро плиты, В15, Ø8 A400 шаг 100)', () => {
@@ -162,7 +186,8 @@ describe('модуль: расчёт в тс', () => {
       h0: 315,
       concrete: 'B15',
       rsw: 'A400',
-      asw: 50.3,
+      dsw: '8',
+      nsw: '1',
       sw: 100,
       q1: ton(12.9),
       q: ton(62),
@@ -185,7 +210,8 @@ describe('модуль: расчёт в тс', () => {
       h0: 370,
       concrete: 'B25',
       rsw: 'A240',
-      asw: 101,
+      dsw: '8',
+      nsw: '2',
       sw: 150,
       q1: ton(32),
       q: ton(137.5),
@@ -194,7 +220,7 @@ describe('модуль: расчёт в тс', () => {
 
     expect(result.ok).toBe(true);
     expect(row('Прочность по наклонному сечению', v)?.value).toBe('обеспечена');
-    expect(rowNumber('qsw — интенсивность хомутов', v)).toBeCloseTo(114.5, 0);
+    expect(rowNumber('qsw — интенсивность хомутов', v)).toBeCloseTo(114.0, 0);
   });
 
   it('результат и составляющие с единицами тс, Н/мм, кН·м', () => {
@@ -214,11 +240,11 @@ describe('отказы и предупреждения', () => {
     expect(result.warnings.join(' ')).toContain('полосе между наклонными сечениями');
   });
 
-  it('малая интенсивность хомутов — хомуты не учитываются, Qsw = 0', () => {
-    const v = values({ asw: 5 });
+  it('малая интенсивность хомутов (Ø6, 1 срез, шаг 600) — хомуты не учитываются, Qsw = 0', () => {
+    const v = values({ dsw: '6', nsw: '1', sw: 600 });
     const result = shear.compute(v);
 
-    expect(row('qsw — интенсивность хомутов', v)).toBeDefined();
+    expect(rowNumber('qsw — интенсивность хомутов', v)).toBeCloseTo(13.2, 1);
     expect(result.warnings.join(' ')).toContain('0,25·Rbt·b');
     expect(rowNumber('Qsw — поперечная сила от хомутов', v)).toBe(0);
   });
@@ -234,7 +260,8 @@ describe('отказы и предупреждения', () => {
   it('некорректный ввод отвергается', () => {
     expect(shear.compute(values({ b: 0 })).ok).toBe(false);
     expect(shear.compute(values({ h0: -1 })).ok).toBe(false);
-    expect(shear.compute(values({ asw: 0 })).ok).toBe(false);
+    expect(shear.compute(values({ dsw: '7' })).ok).toBe(false);
+    expect(shear.compute(values({ dsw: '8', nsw: '0' })).ok).toBe(false);
     expect(shear.compute(values({ sw: 0 })).ok).toBe(false);
     expect(shear.compute(values({ q1: -1 })).ok).toBe(false);
     expect(shear.compute(values({ q: -1 })).ok).toBe(false);
