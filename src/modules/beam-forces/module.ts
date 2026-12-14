@@ -68,13 +68,13 @@ export const beamForces: CalcModule = {
     { id: 'qx2', label: 'Конец участка x2 от левой опоры', unit: 'м', kind: 'number', default: 6, min: 0, max: 100, step: 0.1, hint: 'Вся длина: x1 = 0, x2 = L' },
 
     { id: 'p1', label: 'Сила P1', unit: 'тс', kind: 'number', default: 0, min: 0, max: 100000, step: 1, hint: '0 — нагрузка не задана' },
-    { id: 'x1', label: 'Координата P1 от левой опоры', unit: 'м', kind: 'number', default: 3, min: 0, max: 100, step: 0.1 },
+    { id: 'x1', label: 'Координата P1 от левой опоры', unit: 'м', kind: 'number', default: 0, min: 0, max: 100, step: 0.1 },
 
     { id: 'p2', label: 'Сила P2', unit: 'тс', kind: 'number', default: 0, min: 0, max: 100000, step: 1, hint: '0 — нагрузка не задана' },
-    { id: 'x2', label: 'Координата P2 от левой опоры', unit: 'м', kind: 'number', default: 2, min: 0, max: 100, step: 0.1 },
+    { id: 'x2', label: 'Координата P2 от левой опоры', unit: 'м', kind: 'number', default: 0, min: 0, max: 100, step: 0.1 },
 
     { id: 'p3', label: 'Сила P3', unit: 'тс', kind: 'number', default: 0, min: 0, max: 100000, step: 1, hint: '0 — нагрузка не задана' },
-    { id: 'x3', label: 'Координата P3 от левой опоры', unit: 'м', kind: 'number', default: 4, min: 0, max: 100, step: 0.1 },
+    { id: 'x3', label: 'Координата P3 от левой опоры', unit: 'м', kind: 'number', default: 0, min: 0, max: 100, step: 0.1 },
   ],
 
   /**

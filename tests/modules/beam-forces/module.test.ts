@@ -59,6 +59,9 @@ describe('расчёт по умолчанию: простая балка 6 м, 
     expect(defaults.p1).toBe(0);
     expect(defaults.p2).toBe(0);
     expect(defaults.p3).toBe(0);
+    expect(defaults.x1).toBe(0);
+    expect(defaults.x2).toBe(0);
+    expect(defaults.x3).toBe(0);
   });
 
   it('момент и поперечная сила по классике: qL²/8 и qL/2', () => {
