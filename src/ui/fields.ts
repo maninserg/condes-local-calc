@@ -6,7 +6,7 @@
  */
 
 import { parseNumber } from '../core/format';
-import type { ParamDef, ParamValue, ParamValues } from '../core/types';
+import type { LayerValue, ParamDef, ParamValue, ParamValues } from '../core/types';
 
 /** Управление одним полем ввода. */
 export interface FieldControl {
@@ -59,12 +59,15 @@ export function createField(def: ParamDef, initial?: ParamValue): FieldControl {
   }
 
   const value = initial ?? def.default;
-  const control = buildControl(def, value);
+  const layers =
+    def.kind === 'layers'
+      ? buildLayersControl(Array.isArray(value) ? value : [])
+      : null;
+  const control: HTMLElement = layers ? layers.element : buildControl(def, value);
   control.id = `param-${def.id}`;
   label.htmlFor = control.id;
 
   if (def.derived) {
-    control.disabled = true;
     wrapper.classList.add('field--derived');
   }
 
@@ -83,12 +86,13 @@ export function createField(def: ParamDef, initial?: ParamValue): FieldControl {
   wrapper.append(error);
 
   const read = (): ParamValue => {
+    if (layers) return layers.read();
     if (control instanceof HTMLSelectElement) return control.value;
-    if (def.kind === 'number') {
+    if (control instanceof HTMLInputElement && def.kind === 'number') {
       const parsed = parseNumber(control.value);
       return parsed === null ? control.value : parsed;
     }
-    return control.value;
+    return control instanceof HTMLInputElement ? control.value : '';
   };
 
   const setError = (message: string | null): void => {
@@ -104,13 +108,25 @@ export function createField(def: ParamDef, initial?: ParamValue): FieldControl {
   };
 
   const setValue = (next: ParamValue): void => {
-    control.value = String(next);
+    if (layers) {
+      layers.setValue(Array.isArray(next) ? next : []);
+      return;
+    }
+    if (control instanceof HTMLInputElement || control instanceof HTMLSelectElement) {
+      control.value = String(next);
+    }
   };
 
   const setDisabled = (disabled: boolean): void => {
-    control.disabled = disabled;
+    if (layers) {
+      layers.setDisabled(disabled);
+    } else if (control instanceof HTMLInputElement || control instanceof HTMLSelectElement) {
+      control.disabled = disabled;
+    }
     wrapper.classList.toggle('field--locked', disabled);
   };
+
+  if (def.derived) setDisabled(true);
 
   return { def, element: wrapper, read, setValue, setDisabled, setError };
 }
@@ -185,4 +201,140 @@ function buildControl(
   }
   input.value = String(value);
   return input;
+}
+
+/** Управление динамическим списком слоёв. */
+interface LayersControl {
+  readonly element: HTMLDivElement;
+  read(): LayerValue[];
+  setValue(rows: readonly LayerValue[]): void;
+  setDisabled(disabled: boolean): void;
+}
+
+/**
+ * Создаёт таблицу слоёв с кнопками добавления и удаления строк.
+ * @param initial начальные слои
+ */
+function buildLayersControl(initial: readonly LayerValue[]): LayersControl {
+  const element = document.createElement('div');
+  element.className = 'layers';
+
+  const head = document.createElement('div');
+  head.className = 'layers__head';
+  for (const caption of ['№', 'Толщина слоя, мм', 'Удельный вес, кг/м³', '']) {
+    const cell = document.createElement('span');
+    cell.textContent = caption;
+    head.append(cell);
+  }
+
+  const body = document.createElement('div');
+  body.className = 'layers__rows';
+
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'button button--ghost layers__add';
+  add.textContent = 'Добавить слой';
+
+  const updateNumbers = (): void => {
+    const rows = body.querySelectorAll<HTMLElement>('.layers__row');
+    rows.forEach((row, index) => {
+      const num = row.querySelector<HTMLElement>('.layers__num');
+      if (num) num.textContent = String(index + 1);
+      const remove = row.querySelector<HTMLButtonElement>('.layers__remove');
+      if (remove) remove.setAttribute('aria-label', `Удалить слой ${index + 1}`);
+    });
+  };
+
+  const makeRow = (row: LayerValue): HTMLElement => {
+    const line = document.createElement('div');
+    line.className = 'layers__row';
+
+    const num = document.createElement('span');
+    num.className = 'layers__num';
+
+    const thickness = document.createElement('input');
+    thickness.className = 'field__control layers__input';
+    thickness.type = 'number';
+    thickness.inputMode = 'decimal';
+    thickness.min = '1';
+    thickness.step = '1';
+    thickness.value = String(row.thicknessMm);
+    thickness.dataset.layerField = 'thicknessMm';
+
+    const density = document.createElement('input');
+    density.className = 'field__control layers__input';
+    density.type = 'number';
+    density.inputMode = 'decimal';
+    density.min = '1';
+    density.step = '50';
+    density.value = String(row.densityKgM3);
+    density.dataset.layerField = 'densityKgM3';
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'layers__remove';
+    remove.textContent = '×';
+    remove.title = 'Удалить слой';
+
+    line.append(num, thickness, density, remove);
+    return line;
+  };
+
+  const renderRows = (rows: readonly LayerValue[]): void => {
+    body.replaceChildren(...rows.map((row) => makeRow(row)));
+    updateNumbers();
+  };
+
+  renderRows(initial);
+
+  add.addEventListener('click', () => {
+    body.append(makeRow({ thicknessMm: 20, densityKgM3: 1800 }));
+    updateNumbers();
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+  body.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    const remove = target.closest<HTMLButtonElement>('.layers__remove');
+    if (!remove) return;
+    remove.closest('.layers__row')?.remove();
+    updateNumbers();
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+  element.append(head, body, add);
+
+  const read = (): LayerValue[] => {
+    const rows: LayerValue[] = [];
+    for (const line of body.querySelectorAll<HTMLElement>('.layers__row')) {
+      const tInput = line.querySelector<HTMLInputElement>('[data-layer-field="thicknessMm"]');
+      const dInput = line.querySelector<HTMLInputElement>('[data-layer-field="densityKgM3"]');
+      const tRaw = tInput?.value ?? '';
+      const dRaw = dInput?.value ?? '';
+      const t = parseNumber(tRaw);
+      const d = parseNumber(dRaw);
+      rows.push({
+        thicknessMm: t === null ? tRaw : t,
+        densityKgM3: d === null ? dRaw : d,
+      });
+    }
+    return rows;
+  };
+
+  const setValue = (rows: readonly LayerValue[]): void => {
+    renderRows(rows);
+  };
+
+  const setDisabled = (disabled: boolean): void => {
+    element.classList.toggle('layers--disabled', disabled);
+    for (const input of element.querySelectorAll<HTMLInputElement>('input')) {
+      input.disabled = disabled;
+    }
+    for (const button of element.querySelectorAll<HTMLButtonElement>('button')) {
+      button.disabled = disabled;
+    }
+  };
+
+  return { element, read, setValue, setDisabled };
 }

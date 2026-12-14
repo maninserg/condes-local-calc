@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createField, createFields } from '../../src/ui/fields';
-import type { ParamDef } from '../../src/core/types';
+import type { LayerValue, ParamDef } from '../../src/core/types';
 
 const numberParam: ParamDef = {
   id: 'b',
@@ -185,5 +185,55 @@ describe('производное поле (derived)', () => {
     const field = createField(numberParam);
     expect(field.element.classList.contains('field--derived')).toBe(false);
     expect(field.element.querySelector('input')?.disabled).toBe(false);
+  });
+});
+
+
+describe('поле слоёв', () => {
+  const layersParam: ParamDef = {
+    id: 'floorLayers',
+    label: 'Слои пола',
+    kind: 'layers',
+    default: [
+      { thicknessMm: 50, densityKgM3: 1800 },
+      { thicknessMm: 10, densityKgM3: 1000 },
+    ],
+  };
+
+  it('строит строки слоёв и читает их значения', () => {
+    const field = createField(layersParam);
+    expect(field.element.querySelectorAll('.layers__row')).toHaveLength(2);
+    expect(field.read()).toEqual([
+      { thicknessMm: 50, densityKgM3: 1800 },
+      { thicknessMm: 10, densityKgM3: 1000 },
+    ]);
+  });
+
+  it('добавляет и удаляет слои', () => {
+    const field = createField(layersParam);
+    const add = field.element.querySelector<HTMLButtonElement>('.layers__add');
+    if (!add) throw new Error('нет кнопки добавления');
+    add.click();
+    expect(field.element.querySelectorAll('.layers__row')).toHaveLength(3);
+    expect(field.element.querySelectorAll('.layers__input')).toHaveLength(6);
+
+    const remove = field.element.querySelectorAll<HTMLButtonElement>('.layers__remove')[1];
+    remove?.click();
+    expect(field.element.querySelectorAll('.layers__row')).toHaveLength(2);
+    expect(field.element.querySelector('.layers__row .layers__num')?.textContent).toBe('1');
+  });
+
+  it('записывает новое значение и блокирует ввод', () => {
+    const field = createField(layersParam);
+    const next: LayerValue[] = [{ thicknessMm: 30, densityKgM3: 2000 }];
+    field.setValue(next);
+    expect(field.element.querySelectorAll('.layers__row')).toHaveLength(1);
+    expect(field.read()).toEqual(next);
+
+    field.setDisabled(true);
+    expect(field.element.querySelectorAll<HTMLInputElement>('input').length).toBeGreaterThan(0);
+    for (const input of field.element.querySelectorAll<HTMLInputElement>('input')) {
+      expect(input.disabled).toBe(true);
+    }
   });
 });

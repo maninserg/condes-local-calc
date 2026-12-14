@@ -37,7 +37,7 @@ function rowNumber(label: string, values: Record<string, number | string>): numb
 
 function values(patch: Record<string, number | string> = {}): Record<string, number | string> {
   const base: Record<string, number | string> = {};
-  for (const param of deflection.params) base[param.id] = param.default;
+  for (const param of deflection.params) base[param.id] = param.default as number | string;
   return { ...base, ...patch };
 }
 

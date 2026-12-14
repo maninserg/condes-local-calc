@@ -3,6 +3,7 @@ import { renderCalcPage } from '../../../src/app/pages/calc';
 import { sampleModule } from '../../fixtures/sample-module';
 import { rebarSmear } from '../../../src/modules/rebar-smear/module';
 import { ndmBending } from '../../../src/modules/ndm-bending/module';
+import { floorLoads } from '../../../src/modules/floor-loads/module';
 
 /** Вводит значение в поле и сообщает странице об изменении. */
 function type(page: HTMLElement, id: string, value: string): void {
@@ -97,6 +98,17 @@ describe('renderCalcPage', () => {
 
     expect(page.querySelector('.notice--error')).toBeNull();
     expect(page.querySelector('.card__value')?.textContent).toBe('15,0');
+  });
+
+  it('строит динамический список слоёв и пересчитывает после добавления', () => {
+    const page = renderCalcPage({ module: floorLoads });
+    expect(page.querySelectorAll('.layers__row')).toHaveLength(2);
+    const add = page.querySelector<HTMLButtonElement>('.layers__add');
+    add?.click();
+    vi.advanceTimersByTime(200);
+    expect(page.querySelectorAll('.layers__row')).toHaveLength(3);
+    expect(page.querySelector('.results__status')?.textContent).toContain('Расчёт выполнен');
+    expect(page.textContent).toContain('Итоговые нагрузки');
   });
 
   it('ведёт на страницу отчёта этого модуля', () => {

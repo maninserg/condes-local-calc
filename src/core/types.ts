@@ -9,14 +9,22 @@
 /** Идентификатор параметра внутри модуля. */
 export type ParamId = string;
 
-/** Значение параметра: число для `number`, строка для `select` и `text`. */
-export type ParamValue = number | string;
+/** Строка списка слоёв: толщина и удельный вес материала. */
+export interface LayerValue {
+  /** Толщина слоя, мм. */
+  readonly thicknessMm: number | string;
+  /** Удельный вес материала, кг/м³. */
+  readonly densityKgM3: number | string;
+}
+
+/** Значение параметра: число, строка или список слоёв. */
+export type ParamValue = number | string | readonly LayerValue[];
 
 /** Набор значений параметров, введённых пользователем. */
 export type ParamValues = Record<ParamId, ParamValue>;
 
 /** Вид поля ввода. */
-export type ParamKind = 'number' | 'select' | 'text';
+export type ParamKind = 'number' | 'select' | 'text' | 'layers';
 
 /** Один вариант в выпадающем списке. */
 export interface ParamOption {

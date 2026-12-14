@@ -31,7 +31,7 @@ describe('createRegistry', () => {
     expect(registry.modulesOf('sm').map((module) => module.id)).toEqual(['beam-forces']);
     expect(registry.modulesOf('steel')).toEqual([]);
     expect(registry.modulesOf('foundation')).toEqual([]);
-    expect(registry.modulesOf('loads')).toEqual([]);
+    expect(registry.modulesOf('loads').map((module) => module.id)).toEqual(['floor-loads']);
   });
 
   it('принимает ещё один модуль после сборки реестра', () => {
@@ -59,7 +59,7 @@ describe('createRegistry', () => {
 
 describe('MODULES', () => {
   it('содержит модуль размазывания арматуры', () => {
-    expect(MODULES.map((module) => module.id)).toEqual(['rebar-smear', 'anchorage', 'ndm-bending', 'shear', 'deflection', 'beam-forces']);
+    expect(MODULES.map((module) => module.id)).toEqual(['rebar-smear', 'anchorage', 'ndm-bending', 'shear', 'deflection', 'beam-forces', 'floor-loads']);
   });
 
   it('у каждого модуля есть раздел из оглавления', () => {

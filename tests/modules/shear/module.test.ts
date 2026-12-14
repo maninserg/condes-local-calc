@@ -46,7 +46,7 @@ const ton = (kN: number): number => kN / 9.80665;
 /** Значения по умолчанию плюс переопределения. */
 function values(patch: Record<string, number | string> = {}): Record<string, number | string> {
   const base: Record<string, number | string> = {};
-  for (const param of shear.params) base[param.id] = param.default;
+  for (const param of shear.params) base[param.id] = param.default as number | string;
   return { ...base, ...patch };
 }
 

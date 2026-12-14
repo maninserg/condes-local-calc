@@ -504,6 +504,65 @@ a {
   color: var(--err);
 }
 
+/* ---------- список слоёв ---------- */
+
+.layers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.layers__head,
+.layers__row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr) 28px;
+  gap: 6px;
+  align-items: center;
+}
+
+.layers__head {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.layers__num {
+  font: 500 11px/1 var(--mono);
+  color: var(--muted);
+  text-align: center;
+}
+
+.layers__input {
+  padding: 7px 8px;
+  font-size: 13px;
+}
+
+.layers__remove {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--muted);
+  font: 600 15px/1 var(--sans);
+  cursor: pointer;
+}
+
+.layers__remove:hover {
+  color: var(--err);
+  border-color: var(--err);
+}
+
+.layers__add {
+  align-self: flex-start;
+  padding: 7px 12px;
+  font-size: 12px;
+}
+
+.layers--disabled {
+  opacity: 0.65;
+}
+
 /* ---------- результаты ---------- */
 
 .results__status {

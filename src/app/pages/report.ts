@@ -6,8 +6,8 @@
  * где выбирается «Сохранить как PDF».
  */
 
-import { fmtDate, fmtDateTime, fmtValue } from '../../core/format';
-import type { CalcModule, ParamValues } from '../../core/types';
+import { fmtDate, fmtDateTime, fmtNumber, fmtValue } from '../../core/format';
+import type { CalcModule, LayerValue, ParamValues } from '../../core/types';
 import { renderResults } from '../../ui/results';
 import { routeToHash } from '../router';
 
@@ -124,26 +124,46 @@ function renderInputs(module: CalcModule, values: ParamValues): HTMLElement {
   const tbody = document.createElement('tbody');
   for (const param of module.params) {
     const raw = values[param.id];
-    const row = document.createElement('tr');
-
-    const labelCell = document.createElement('td');
-    labelCell.textContent = param.label;
-
-    const symbolCell = document.createElement('td');
-    symbolCell.className = 'formula';
-    symbolCell.textContent = param.id;
-
-    const valueCell = document.createElement('td');
-    valueCell.className = 'value';
+    if (typeof raw === 'object' && raw !== null) {
+      const layers = raw as readonly LayerValue[];
+      if (layers.length === 0) {
+        tbody.append(inputRow(`${param.label} — не заданы`, param.id, '—'));
+        continue;
+      }
+      layers.forEach((layer, index) => {
+        const text =
+          `${fmtNumber(Number(layer.thicknessMm), 0)} мм; ` +
+          `${fmtNumber(Number(layer.densityKgM3), 0)} кг/м³`;
+        tbody.append(inputRow(`${param.label}: слой ${index + 1}`, param.id, text));
+      });
+      continue;
+    }
     const text = raw === undefined ? '—' : fmtValue(raw, 2);
-    valueCell.textContent = param.unit ? `${text}\u00A0${param.unit}` : text;
-
-    row.append(labelCell, symbolCell, valueCell);
-    tbody.append(row);
+    const withUnit = param.unit ? `${text}\u00A0${param.unit}` : text;
+    tbody.append(inputRow(param.label, param.id, withUnit));
   }
 
   table.append(thead, tbody);
   return table;
+}
+
+/** Строка таблицы исходных данных. */
+function inputRow(label: string, symbol: string, value: string): HTMLElement {
+  const row = document.createElement('tr');
+
+  const labelCell = document.createElement('td');
+  labelCell.textContent = label;
+
+  const symbolCell = document.createElement('td');
+  symbolCell.className = 'formula';
+  symbolCell.textContent = symbol;
+
+  const valueCell = document.createElement('td');
+  valueCell.className = 'value';
+  valueCell.textContent = value;
+
+  row.append(labelCell, symbolCell, valueCell);
+  return row;
 }
 
 /**

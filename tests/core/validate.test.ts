@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { issueIndex, validateValue, validateValues } from '../../src/core/validate';
-import type { ParamDef } from '../../src/core/types';
+import type { LayerValue, ParamDef } from '../../src/core/types';
 
 const numberParam: ParamDef = {
   id: 'b',
@@ -23,6 +23,13 @@ const selectParam: ParamDef = {
 };
 
 const textParam: ParamDef = { id: 'name', label: 'Объект', kind: 'text', default: '' };
+
+const layersParam: ParamDef = {
+  id: 'layers',
+  label: 'Слои пола',
+  kind: 'layers',
+  default: [{ thicknessMm: 50, densityKgM3: 1800 }],
+};
 
 describe('validateValue', () => {
   it('принимает число в допустимом диапазоне', () => {
@@ -48,6 +55,21 @@ describe('validateValue', () => {
   it('требует непустой текст', () => {
     expect(validateValue(textParam, 'ЖК Северный')).toBeNull();
     expect(validateValue(textParam, '   ')?.message).toContain('не может быть пустым');
+  });
+
+  it('проверяет список слоёв: толщина и удельный вес положительные', () => {
+    const ok: LayerValue[] = [{ thicknessMm: 50, densityKgM3: 1800 }];
+    expect(validateValue(layersParam, ok)).toBeNull();
+    expect(validateValue(layersParam, [])).toBeNull();
+    expect(validateValue(layersParam, [{ thicknessMm: 0, densityKgM3: 1800 }])?.message).toContain(
+      'толщина',
+    );
+    expect(
+      validateValue(layersParam, [{ thicknessMm: 50, densityKgM3: -5 }])?.message,
+    ).toContain('удельный вес');
+    expect(validateValue(layersParam, [{ thicknessMm: '', densityKgM3: 1800 }])?.message).toContain(
+      'толщина',
+    );
   });
 });
 

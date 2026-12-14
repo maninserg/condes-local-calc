@@ -23,6 +23,12 @@ export interface ValidationResult {
   readonly issues: readonly ValidationIssue[];
 }
 
+/** Читает число из значения поля (число или строка с запятой). */
+function parseNum(raw: number | string | undefined): number {
+  if (typeof raw === 'number') return raw;
+  return Number(String(raw ?? '').replace(',', '.'));
+}
+
 /**
  * Проверяет одно значение по описанию параметра.
  * @param def описание параметра
@@ -55,6 +61,32 @@ export function validateValue(def: ParamDef, raw: ParamValue): ValidationIssue |
       return String(raw).trim() === ''
         ? { paramId: def.id, message: `«${def.label}»: поле не может быть пустым` }
         : null;
+    }
+    case 'layers': {
+      if (!Array.isArray(raw)) {
+        return { paramId: def.id, message: `«${def.label}»: список слоёв не задан` };
+      }
+      for (let i = 0; i < raw.length; i += 1) {
+        const row = raw[i];
+        if (!row || typeof row !== 'object') {
+          return { paramId: def.id, message: `«${def.label}»: слой ${i + 1} некорректен` };
+        }
+        const thickness = parseNum(row.thicknessMm);
+        const density = parseNum(row.densityKgM3);
+        if (!Number.isFinite(thickness) || thickness <= 0) {
+          return {
+            paramId: def.id,
+            message: `«${def.label}»: слой ${i + 1} — толщина должна быть положительной`,
+          };
+        }
+        if (!Number.isFinite(density) || density <= 0) {
+          return {
+            paramId: def.id,
+            message: `«${def.label}»: слой ${i + 1} — удельный вес должен быть положительным`,
+          };
+        }
+      }
+      return null;
     }
     default:
       return null;

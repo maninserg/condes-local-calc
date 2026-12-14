@@ -91,9 +91,12 @@ function describeModule(module: CalcModule): string[] {
   lines.push('| Параметр | Обозначение | Тип | По умолчанию | Единица |');
   lines.push('|---|---|---|---|---|');
   for (const param of module.params) {
+    const defaultValue = Array.isArray(param.default)
+      ? `слои: ${param.default.length}`
+      : String(param.default);
     lines.push(
       `| ${escapeCell(param.label)} | \`${param.id}\` | ${param.kind} | ` +
-        `${String(param.default)} | ${param.unit ?? '—'} |`,
+        `${defaultValue} | ${param.unit ?? '—'} |`,
     );
   }
   lines.push('');
