@@ -352,7 +352,7 @@ export const ndmBending: CalcModule = {
   params: [
     { id: 'b', label: 'Ширина сечения b', unit: 'мм', kind: 'number', default: 300, min: 50, max: 2000, step: 10 },
     { id: 'h', label: 'Высота сечения h', unit: 'мм', kind: 'number', default: 700, min: 100, max: 3000, step: 10 },
-    { id: 'a', label: 'Расстояние до растянутой арматуры a', unit: 'мм', kind: 'number', default: 70, min: 10, max: 500, step: 5 },
+    { id: 'a', label: 'Расстояние до ц.т. растянутой арматуры a', unit: 'мм', kind: 'number', default: 70, min: 10, max: 500, step: 5 },
     {
       id: 'asN',
       label: 'Количество стержней растянутой арматуры',
