@@ -1,0 +1,128 @@
+/**
+ * Контракты ядра: раздел, модуль расчёта, параметры ввода, результат.
+ *
+ * Модуль расчёта не знает ни про DOM, ни про страницы: он принимает значения
+ * параметров и возвращает структуру результата. Благодаря этому один и тот же
+ * модуль обслуживает форму, автоматический пересчёт и отчёт для печати.
+ */
+
+/** Идентификатор параметра внутри модуля. */
+export type ParamId = string;
+
+/** Значение параметра: число для `number`, строка для `select` и `text`. */
+export type ParamValue = number | string;
+
+/** Набор значений параметров, введённых пользователем. */
+export type ParamValues = Record<ParamId, ParamValue>;
+
+/** Вид поля ввода. */
+export type ParamKind = 'number' | 'select' | 'text';
+
+/** Один вариант в выпадающем списке. */
+export interface ParamOption {
+  /** Значение, попадающее в расчёт. */
+  readonly value: string;
+  /** Подпись, которую видит человек. */
+  readonly label: string;
+}
+
+/** Описание поля ввода, из которого строится форма. */
+export interface ParamDef {
+  /** Уникальный идентификатор внутри модуля. */
+  readonly id: ParamId;
+  /** Подпись поля. */
+  readonly label: string;
+  /** Единица измерения, выводится рядом с полем. */
+  readonly unit?: string;
+  /** Вид поля. */
+  readonly kind: ParamKind;
+  /** Значение по умолчанию. */
+  readonly default: ParamValue;
+  /** Минимальное допустимое значение (для `number`). */
+  readonly min?: number;
+  /** Максимальное допустимое значение (для `number`). */
+  readonly max?: number;
+  /** Шаг изменения (для `number`). */
+  readonly step?: number;
+  /** Варианты выбора (для `select`). */
+  readonly options?: readonly ParamOption[];
+  /** Пояснение под полем. */
+  readonly hint?: string;
+}
+
+/** Строка таблицы результатов. */
+export interface ResultRow {
+  /** Название величины. */
+  readonly label: string;
+  /** Значение: число или готовая строка. */
+  readonly value: number | string;
+  /** Единица измерения. */
+  readonly unit?: string;
+  /** Формула или ссылка на пункт норм. */
+  readonly formula?: string;
+  /** true — выводится крупной карточкой как ключевой результат. */
+  readonly emphasis?: boolean;
+  /** Число знаков после запятой для числового значения. */
+  readonly digits?: number;
+}
+
+/** Группа результатов под общим заголовком. */
+export interface ResultGroup {
+  /** Заголовок группы. */
+  readonly title: string;
+  /** Строки группы. */
+  readonly rows: readonly ResultRow[];
+}
+
+/** Результат расчёта, не зависящий от представления. */
+export interface CalcResult {
+  /** true — расчёт выполнен и результаты достоверны. */
+  readonly ok: boolean;
+  /** Группы результатов. */
+  readonly groups: readonly ResultGroup[];
+  /** Предупреждения: расчёт выполнен, но есть ограничения. */
+  readonly warnings: readonly string[];
+  /** Пояснения и ссылки на нормативные документы. */
+  readonly notes: readonly string[];
+}
+
+/** Раздел, объединяющий расчёты по теме. */
+export interface CalcSection {
+  /** Идентификатор раздела. */
+  readonly id: string;
+  /** Название раздела. */
+  readonly title: string;
+  /** Пояснение: что входит в раздел. */
+  readonly description: string;
+  /** Порядок вывода: меньшие значения выше. */
+  readonly order: number;
+}
+
+/** Модуль расчёта — единственная точка расширения сайта. */
+export interface CalcModule {
+  /** Идентификатор модуля, используется в адресе `#/calc/<id>`. */
+  readonly id: string;
+  /** Идентификатор раздела, к которому относится расчёт. */
+  readonly sectionId: string;
+  /** Название расчёта. */
+  readonly title: string;
+  /** Короткое пояснение под названием. */
+  readonly subtitle: string;
+  /** Нормативная база, например «СП 63.13330.2018». */
+  readonly standard: string;
+  /** Описание расчёта для главной страницы и сводной документации. */
+  readonly description: string;
+  /** Поля ввода в порядке вывода. */
+  readonly params: readonly ParamDef[];
+  /** Допуск сверки с эталоном, % (для документации и тестов). */
+  readonly tolerancePercent?: number;
+
+  /** Выполняет расчёт по значениям параметров. */
+  compute(values: ParamValues): CalcResult;
+
+  /**
+   * Дополнительные группы для подробного отчёта.
+   * Если не задан, отчёт строится из результата `compute`.
+   */
+  report?(values: ParamValues, result: CalcResult): readonly ResultGroup[];
+}
