@@ -23,13 +23,14 @@
 
 import { fmtNumber } from '../../core/format';
 import { BAR_SIZES, barsAreaCm2 } from '../../core/rebar-sortament';
+import { renderDeflectionDiagram } from './svg';
 import type { CalcModule, CalcResult, ParamValues, ResultGroup } from '../../core/types';
 
 /** Диаметры стержней растянутой арматуры по ГОСТ 34028-2016. */
 export const DIAMETERS = BAR_SIZES.map((size) => size.d);
 
 /** Варианты количества стержней. */
-const COUNT_OPTIONS = Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: `${i + 1} шт.` }));
+const COUNT_OPTIONS = Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 
 /** Перевод: 1 тс = 9,80665 кН. */
 const KN_PER_TON = 9.80665;
@@ -367,6 +368,29 @@ export const deflection: CalcModule = {
     return {
       ok: true,
       warnings,
+      figures: [
+        {
+          title: 'Схема: балка, сечение и прогиб',
+          placement: 'top',
+          svg: renderDeflectionDiagram({
+            lM,
+            bMm,
+            hMm,
+            aMm,
+            h0Mm: h0 * 10,
+            concrete: String(values.concrete ?? ''),
+            asN,
+            asD,
+            asCm2,
+            qTm,
+            duration,
+            mTm: mKnm / KN_PER_TON,
+            curvatureMm,
+            fMm,
+            fUltMm: fUlt,
+          }),
+        },
+      ],
       notes: [
         'Кривизна на участке с трещинами — упрощённая формула (4.48) пособия к СП 63 (п. 4.25): (1/r) = (M − φ2·b·h²·Rbt,ser)/(φ1·Es·As·h0²).',
         'φ1 — таблица 4.5 пособия (строка μ′f = 0, прямоугольное сечение); при длительном действии αs1 = 560/Rb,ser, при непродолжительном — 300/Rb,ser.',

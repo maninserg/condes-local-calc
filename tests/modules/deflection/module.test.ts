@@ -141,6 +141,34 @@ describe('пример 44 пособия', () => {
   });
 });
 
+describe('схема к расчёту', () => {
+  it('результат содержит SVG-схему балки и сечения вверху результатов', () => {
+    const result = deflection.compute(values({ concrete: 'B15', asN: '5', asD: '14' }));
+    const figure = result.figures?.[0];
+
+    expect(result.figures).toHaveLength(1);
+    expect(figure?.placement).toBe('top');
+    expect(figure?.title).toContain('Схема');
+    const svg = figure?.svg ?? '';
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('q_l = 0,663 тс/м');
+    expect(svg).toContain('f = 31,7 мм');
+    expect(svg).toContain('l = 5,6 м');
+    expect(svg).toContain('бетон B15');
+    expect(svg).toContain('As = 5Ø14 · 7,695 см²');
+    expect(svg).toContain('b = 1\u00A0000 мм');
+    expect(svg).toContain('h = 200');
+    expect(svg).toContain('h0 = 173');
+    expect(svg).toContain('a = 27');
+  });
+
+  it('подписи количества стержней без «шт.»', () => {
+    const param = deflection.params.find((p) => p.id === 'asN');
+    expect(param?.options?.[0]?.label).toBe('1');
+    expect(param?.options?.map((o) => o.label)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+  });
+});
+
 describe('проверка ввода', () => {
   it('некорректные параметры отвергаются', () => {
     expect(deflection.compute(values({ l: 0 })).ok).toBe(false);
