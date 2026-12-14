@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { findSection, SECTIONS } from '../../src/core/sections';
 
 describe('SECTIONS', () => {
-  it('содержит четыре раздела оглавления', () => {
-    expect(SECTIONS).toHaveLength(4);
+  it('содержит пять разделов оглавления', () => {
+    expect(SECTIONS).toHaveLength(5);
   });
 
   it('не имеет повторяющихся идентификаторов', () => {
@@ -25,7 +25,7 @@ describe('SECTIONS', () => {
 
   it('содержит ожидаемые разделы предметной области', () => {
     const ids = SECTIONS.map((section) => section.id);
-    expect(ids).toEqual(expect.arrayContaining(['rc', 'steel', 'foundation', 'loads']));
+    expect(ids).toEqual(expect.arrayContaining(['rc', 'steel', 'foundation', 'loads', 'sm']));
   });
 });
 

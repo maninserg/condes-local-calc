@@ -6,7 +6,7 @@
  */
 
 import { fmtValue } from '../core/format';
-import type { CalcResult, ResultGroup, ResultRow } from '../core/types';
+import type { CalcResult, ResultFigure, ResultGroup, ResultRow } from '../core/types';
 
 /**
  * Строит блок результатов целиком.
@@ -37,6 +37,10 @@ export function renderResults(result: CalcResult): HTMLElement {
     if (table) root.append(table);
   }
 
+  for (const figure of result.figures ?? []) {
+    root.append(renderFigure(figure));
+  }
+
   if (result.notes.length > 0) {
     const notes = document.createElement('ul');
     notes.className = 'notes';
@@ -49,6 +53,26 @@ export function renderResults(result: CalcResult): HTMLElement {
   }
 
   return root;
+}
+
+/**
+ * Строит блок рисунка: заголовок и SVG-разметка модуля.
+ * @param figure рисунок результата
+ */
+export function renderFigure(figure: ResultFigure): HTMLElement {
+  const block = document.createElement('figure');
+  block.className = 'figure';
+
+  const title = document.createElement('figcaption');
+  title.className = 'figure__title';
+  title.textContent = figure.title;
+
+  const body = document.createElement('div');
+  body.className = 'figure__body';
+  body.innerHTML = figure.svg;
+
+  block.append(title, body);
+  return block;
 }
 
 /**

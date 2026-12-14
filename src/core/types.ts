@@ -79,6 +79,14 @@ export interface ResultGroup {
   readonly rows: readonly ResultRow[];
 }
 
+/** Иллюстрация результата: подпись и готовая SVG-разметка. */
+export interface ResultFigure {
+  /** Заголовок рисунка. */
+  readonly title: string;
+  /** SVG-разметка (собирается модулем, числа и подписи — только из расчёта). */
+  readonly svg: string;
+}
+
 /** Результат расчёта, не зависящий от представления. */
 export interface CalcResult {
   /** true — расчёт выполнен и результаты достоверны. */
@@ -89,6 +97,8 @@ export interface CalcResult {
   readonly warnings: readonly string[];
   /** Пояснения и ссылки на нормативные документы. */
   readonly notes: readonly string[];
+  /** Рисунки (эпюры, схемы), если расчёт их строит. */
+  readonly figures?: readonly ResultFigure[];
 }
 
 /** Раздел, объединяющий расчёты по теме. */

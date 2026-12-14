@@ -647,6 +647,31 @@ a {
   margin-bottom: 4px;
 }
 
+/* ---------- рисунки (эпюры) ---------- */
+
+.figure {
+  margin: 18px 0 0;
+  padding: 12px 14px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+}
+
+.figure__title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.figure__body svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 /* ---------- отчёт ---------- */
 
 .report {
@@ -800,6 +825,10 @@ a {
   }
 
   .report__section {
+    break-inside: avoid;
+  }
+
+  .figure {
     break-inside: avoid;
   }
 }

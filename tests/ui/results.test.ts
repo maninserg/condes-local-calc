@@ -91,3 +91,26 @@ describe('renderCard', () => {
     expect(card.classList.contains('card--key')).toBe(false);
   });
 });
+
+describe('рисунки результата (figures)', () => {
+  it('renderResults выводит фигуру с заголовком и SVG', () => {
+    const box = renderResults({
+      ok: true,
+      groups: [],
+      warnings: [],
+      notes: [],
+      figures: [
+        { title: 'Эпюры M и Q', svg: '<svg viewBox="0 0 10 10"><line x1="0" y1="0" x2="5" y2="5"/></svg>' },
+      ],
+    });
+
+    expect(box.querySelector('figure.figure')).not.toBeNull();
+    expect(box.querySelector('.figure__title')?.textContent).toBe('Эпюры M и Q');
+    expect(box.querySelector('.figure__body svg')).not.toBeNull();
+  });
+
+  it('без figures блок рисунков не создаётся', () => {
+    const box = renderResults(result);
+    expect(box.querySelector('figure.figure')).toBeNull();
+  });
+});

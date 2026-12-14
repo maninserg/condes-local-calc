@@ -7,7 +7,7 @@ describe('buildSummaryMarkdown', () => {
   it('выводит заголовок и счётчики', () => {
     const markdown = buildSummaryMarkdown(SECTIONS, []);
     expect(markdown).toContain('# Сводная документация');
-    expect(markdown).toContain('Разделов: **4**, расчётов: **0**');
+    expect(markdown).toContain('Разделов: **5**, расчётов: **0**');
   });
 
   it('перечисляет все разделы', () => {

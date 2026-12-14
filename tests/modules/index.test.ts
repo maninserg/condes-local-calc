@@ -21,7 +21,12 @@ describe('createRegistry', () => {
   it('раскладывает модули по своим разделам', () => {
     const registry = createRegistry();
 
-    expect(registry.modulesOf('rc').map((module) => module.id)).toEqual(['rebar-smear', 'anchorage', 'ndm-bending']);
+    expect(registry.modulesOf('rc').map((module) => module.id)).toEqual([
+      'rebar-smear',
+      'anchorage',
+      'ndm-bending',
+    ]);
+    expect(registry.modulesOf('sm').map((module) => module.id)).toEqual(['beam-forces']);
     expect(registry.modulesOf('steel')).toEqual([]);
     expect(registry.modulesOf('foundation')).toEqual([]);
     expect(registry.modulesOf('loads')).toEqual([]);
@@ -52,7 +57,7 @@ describe('createRegistry', () => {
 
 describe('MODULES', () => {
   it('содержит модуль размазывания арматуры', () => {
-    expect(MODULES.map((module) => module.id)).toEqual(['rebar-smear', 'anchorage', 'ndm-bending']);
+    expect(MODULES.map((module) => module.id)).toEqual(['rebar-smear', 'anchorage', 'ndm-bending', 'beam-forces']);
   });
 
   it('у каждого модуля есть раздел из оглавления', () => {
