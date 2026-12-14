@@ -1,12 +1,16 @@
 /**
- * Размазывание (аппроксимация) площадей арматуры по длине трёх конечных элементов.
+ * Размазывание (аппроксимация) погонных площадей армирования по длине трёх КЭ.
  *
  * Инженерная задача подготовки расчётной схемы МКЭ: три последовательных элемента
- * с разной площадью стержней заменяются одним эквивалентным с постоянной погонной
- * площадью армирования.
+ * с разной интенсивностью армирования (см²/м) заменяются одним эквивалентным
+ * элементом с постоянной погонной площадью.
  *
- * Формула — средневзвешенное по длине: длинный элемент влияет сильнее короткого.
- * Это не среднее арифметическое трёх площадей, и разница бывает заметной.
+ * На входе — погонные площади q, см²/м. Средняя величина:
+ *
+ *   q̄ = Σ(qᵢ · lᵢ) / Σl,  см²/м
+ *
+ * То есть взвешивание по длине: длинный элемент влияет сильнее короткого.
+ * Это не среднее арифметическое интенсивностей, и разница бывает заметной.
  *
  * Нормы эту операцию не регламентируют: это подготовка модели, а не проверка
  * несущей способности. В отчёте об этом сказано прямым текстом.
@@ -18,7 +22,7 @@ import type { CalcModule, CalcResult, ParamValues } from '../../core/types';
 /** Длина элемента по умолчанию, м. */
 const DEFAULT_LENGTH = 1;
 
-/** Площадь арматуры по умолчанию, см². */
+/** Погонная площадь армирования по умолчанию, см²/м. */
 const DEFAULT_AREA = 2;
 
 /**
@@ -38,20 +42,27 @@ function toNumber(values: ParamValues, id: string): number {
 }
 
 /**
- * Считает средневзвешенную площадь армирования по длине элементов.
+ * Средняя погонная площадь армирования, взвешенная по длине элементов.
+ *
+ * q̄ = Σ(qᵢ · lᵢ) / Σl
+ *
  * @param lengths длины элементов, м
- * @param areas площади арматуры, см²
+ * @param intensities погонные площади армирования, см²/м
  * @returns средняя погонная площадь, см²/м; NaN, если суммарная длина нулевая
  */
-export function smearedArea(lengths: readonly number[], areas: readonly number[]): number {
+export function weightedAverageArea(
+  lengths: readonly number[],
+  intensities: readonly number[],
+): number {
   let totalLength = 0;
-  let totalArea = 0;
+  let weighted = 0;
   for (let i = 0; i < lengths.length; i += 1) {
-    totalLength += lengths[i] ?? 0;
-    totalArea += areas[i] ?? 0;
+    const length = lengths[i] ?? 0;
+    totalLength += length;
+    weighted += length * (intensities[i] ?? 0);
   }
   if (totalLength <= 0) return Number.NaN;
-  return totalArea / totalLength;
+  return weighted / totalLength;
 }
 
 /** Описание модуля расчёта. */
@@ -59,20 +70,20 @@ export const rebarSmear: CalcModule = {
   id: 'rebar-smear',
   sectionId: 'rc',
   title: 'Размазывание арматуры по длине КЭ',
-  subtitle: 'Средняя площадь армирования на трёх последовательных элементах',
+  subtitle: 'Средняя погонная площадь армирования на трёх последовательных элементах',
   standard: 'Подготовка расчётной схемы (МКЭ)',
   description:
-    'Заменяет три последовательных конечных элемента с разными площадями стержней ' +
-    'одним эквивалентным с постоянной погонной площадью армирования: ΣAs / Σl.',
+    'Заменяет три последовательных конечных элемента с разными погонными площадями ' +
+    'армирования одним эквивалентным с постоянной интенсивностью: Σ(qᵢ·lᵢ) / Σl, см²/м.',
   tolerancePercent: 0.1,
 
   params: [
     { id: 'l1', label: 'Длина КЭ 1', unit: 'м', kind: 'number', default: DEFAULT_LENGTH, min: 0.01, max: 100, step: 0.1 },
     { id: 'l2', label: 'Длина КЭ 2', unit: 'м', kind: 'number', default: DEFAULT_LENGTH, min: 0.01, max: 100, step: 0.1 },
     { id: 'l3', label: 'Длина КЭ 3', unit: 'м', kind: 'number', default: DEFAULT_LENGTH, min: 0.01, max: 100, step: 0.1 },
-    { id: 'a1', label: 'Площадь арматуры 1', unit: 'см²', kind: 'number', default: DEFAULT_AREA, min: 0, max: 1000, step: 0.1 },
-    { id: 'a2', label: 'Площадь арматуры 2', unit: 'см²', kind: 'number', default: DEFAULT_AREA, min: 0, max: 1000, step: 0.1 },
-    { id: 'a3', label: 'Площадь арматуры 3', unit: 'см²', kind: 'number', default: DEFAULT_AREA, min: 0, max: 1000, step: 0.1 },
+    { id: 'a1', label: 'Погонная площадь арматуры 1', unit: 'см²/м', kind: 'number', default: DEFAULT_AREA, min: 0, max: 1000, step: 0.1 },
+    { id: 'a2', label: 'Погонная площадь арматуры 2', unit: 'см²/м', kind: 'number', default: DEFAULT_AREA, min: 0, max: 1000, step: 0.1 },
+    { id: 'a3', label: 'Погонная площадь арматуры 3', unit: 'см²/м', kind: 'number', default: DEFAULT_AREA, min: 0, max: 1000, step: 0.1 },
   ],
 
   /**
@@ -85,7 +96,7 @@ export const rebarSmear: CalcModule = {
       toNumber(values, 'l2'),
       toNumber(values, 'l3'),
     ];
-    const areas = [
+    const intensities = [
       toNumber(values, 'a1'),
       toNumber(values, 'a2'),
       toNumber(values, 'a3'),
@@ -101,28 +112,30 @@ export const rebarSmear: CalcModule = {
       };
     }
 
-    const badArea = areas.find((value) => !Number.isFinite(value) || value < 0);
+    const badArea = intensities.find((value) => !Number.isFinite(value) || value < 0);
     if (badArea !== undefined) {
       return {
         ok: false,
         groups: [],
-        warnings: ['Площади арматуры должны быть неотрицательными числами.'],
+        warnings: ['Погонные площади армирования должны быть неотрицательными числами.'],
         notes: [],
       };
     }
 
     const totalLength = lengths.reduce((sum, value) => sum + value, 0);
-    const totalArea = areas.reduce((sum, value) => sum + value, 0);
-    const average = totalArea / totalLength;
+    const weighted = intensities.reduce(
+      (sum, intensity, index) => sum + intensity * (lengths[index] ?? 0),
+      0,
+    );
+    const average = weighted / totalLength;
 
-    const perElement = lengths.map((length, index) => (areas[index] ?? 0) / length);
-    const positive = perElement.filter((value) => value > 0);
+    const positive = intensities.filter((value) => value > 0);
     const uneven = positive.length > 1 ? Math.max(...positive) / Math.min(...positive) : 1;
 
     const warnings: string[] = [];
-    if (areas.some((value) => value === 0)) {
+    if (intensities.some((value) => value === 0)) {
       warnings.push(
-        'В одном из элементов площадь арматуры равна нулю: средняя величина занижена по сравнению с армированными участками.',
+        'В одном из элементов погонная площадь равна нулю: средняя величина занижена по сравнению с армированными участками.',
       );
     }
     if (uneven > UNEVEN_LIMIT) {
@@ -137,6 +150,7 @@ export const rebarSmear: CalcModule = {
       warnings,
       notes: [
         'Размазывание — подготовка расчётной схемы МКЭ, а не проверка несущей способности: нормы эту операцию не регламентируют.',
+        'Средняя величина взвешена по длине: q̄ = Σ(qᵢ·lᵢ)/Σl. При одинаковой интенсивности на всех элементах средняя равна ей независимо от длин.',
         'Полученная величина задаётся в оболочечном элементе как погонная площадь армирования, см²/м.',
       ],
       groups: [
@@ -144,10 +158,10 @@ export const rebarSmear: CalcModule = {
           title: 'Результат',
           rows: [
             {
-              label: 'Средняя площадь армирования',
+              label: 'Средняя погонная площадь',
               value: average,
               unit: 'см²/м',
-              formula: 'As/l = ΣAs / Σl',
+              formula: 'q̄ = Σ(qᵢ·lᵢ) / Σl',
               emphasis: true,
               digits: 2,
             },
@@ -157,17 +171,23 @@ export const rebarSmear: CalcModule = {
           title: 'Суммы',
           rows: [
             { label: 'Суммарная длина', value: totalLength, unit: 'м', formula: 'Σl', digits: 2 },
-            { label: 'Суммарная площадь', value: totalArea, unit: 'см²', formula: 'ΣAs', digits: 2 },
-            { label: 'Средняя площадь в мм²/м', value: average * 100, unit: 'мм²/м', digits: 1 },
+            {
+              label: 'Приведённая площадь',
+              value: weighted,
+              unit: 'см²',
+              formula: 'Σ(qᵢ·lᵢ)',
+              digits: 2,
+            },
+            { label: 'Средняя в мм²/м', value: average * 100, unit: 'мм²/м', digits: 1 },
           ],
         },
         {
           title: 'По элементам',
-          rows: perElement.map((value, index) => ({
+          rows: intensities.map((value, index) => ({
             label: `КЭ ${index + 1}`,
             value,
             unit: 'см²/м',
-            formula: `As${index + 1}/l${index + 1}`,
+            formula: `q${index + 1}`,
             digits: 2,
           })),
         },
