@@ -487,6 +487,8 @@ describe('поясняющая схема', () => {
     expect(svg).toContain('эпюра σ');
     expect(svg).toContain('As = 6Ø32');
     expect(svg).toContain("A's = 3Ø12");
+    expect((svg.match(/data-bar="bottom"/g) ?? [])).toHaveLength(6);
+    expect((svg.match(/data-bar="top"/g) ?? [])).toHaveLength(3);
     expect(svg).toContain('M_ult = 64,');
     expect(svg).toContain('Rb = 11,5 МПа');
     expect(svg).toContain('трёхлинейная');
@@ -497,6 +499,8 @@ describe('поясняющая схема', () => {
 
     expect(svg).toContain('As = 3Ø32');
     expect(svg).not.toContain("A's =");
+    expect((svg.match(/data-bar="bottom"/g) ?? [])).toHaveLength(3);
+    expect((svg.match(/data-bar="top"/g) ?? [])).toHaveLength(0);
     expect(svg).toContain('двухлинейная');
   });
 });

@@ -39,8 +39,12 @@ export interface NdmDiagramData {
   readonly aTop: number;
   /** Растянутая арматура: «3Ø20». */
   readonly barsBottom: string;
+  /** Количество стержней растянутой арматуры. */
+  readonly asN: number;
   /** Сжатая арматура: «3Ø12» или пустая строка. */
   readonly barsTop: string;
+  /** Количество стержней сжатой арматуры. */
+  readonly asTopN: number;
   /** Rb, МПа. */
   readonly rb: number;
   /** Rs, МПа. */
@@ -99,17 +103,26 @@ export function renderNdmDiagram(d: NdmDiagramData): string {
   );
   text(SX - 30, yN + 4, `x = ${fmtNumber(d.x, 1)}`, 'end', MUTED, 10);
 
-  // --- арматура ---
-  parts.push(
-    `<circle cx="${SX + SW / 2}" cy="${yBotBar.toFixed(1)}" r="6" fill="${ACCENT}"/>`,
-    `<circle cx="${SX + SW / 2}" cy="${yBotBar.toFixed(1)}" r="2.2" fill="#fff"/>`,
-  );
+  // --- арматура: по стержню на каждую единицу выбранного количества ---
+  const drawBars = (count: number, y: number, color: string, role: 'bottom' | 'top'): void => {
+    if (count <= 0) return;
+    const n = Math.max(1, Math.round(count));
+    const pad = 8;
+    const usable = SW - 2 * pad;
+    const slot = usable / n;
+    const r = Math.min(6, Math.max(2, slot * 0.38));
+    for (let i = 0; i < n; i += 1) {
+      const cx = SX + pad + slot * (i + 0.5);
+      parts.push(
+        `<circle data-bar="${role}" cx="${cx.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${color}"/>` +
+          `<circle cx="${cx.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.max(1, r * 0.36).toFixed(1)}" fill="#fff"/>`,
+      );
+    }
+  };
+  drawBars(d.asN, yBotBar, ACCENT, 'bottom');
   text(SX + SW + 10, yBotBar + 4, `As = ${d.barsBottom}`, 'start', ACCENT, 10.5);
-  if (d.barsTop !== '') {
-    parts.push(
-      `<circle cx="${SX + SW / 2}" cy="${yTopBar.toFixed(1)}" r="6" fill="${INK}"/>`,
-      `<circle cx="${SX + SW / 2}" cy="${yTopBar.toFixed(1)}" r="2.2" fill="#fff"/>`,
-    );
+  if (d.asTopN > 0) {
+    drawBars(d.asTopN, yTopBar, INK, 'top');
     text(SX + SW + 10, yTopBar + 4, `A's = ${d.barsTop}`, 'start', INK, 10.5);
   }
 
