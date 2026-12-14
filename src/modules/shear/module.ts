@@ -263,7 +263,8 @@ export const shear: CalcModule = {
 
   params: [
     { id: 'b', label: 'Ширина сечения b', unit: 'мм', kind: 'number', default: 85, min: 20, max: 2000, step: 5 },
-    { id: 'h0', label: 'Рабочая высота h0', unit: 'мм', kind: 'number', default: 315, min: 50, max: 3000, step: 5 },
+    { id: 'h', label: 'Высота сечения h', unit: 'мм', kind: 'number', default: 350, min: 100, max: 3000, step: 5 },
+    { id: 'a', label: 'Расстояние до центра тяжести нижней арматуры a', unit: 'мм', kind: 'number', default: 35, min: 5, max: 1000, step: 5 },
     {
       id: 'concrete',
       label: 'Класс бетона',
@@ -375,7 +376,9 @@ export const shear: CalcModule = {
    */
   compute(values: ParamValues): CalcResult {
     const b = toNumber(values, 'b');
-    const h0 = toNumber(values, 'h0');
+    const h = toNumber(values, 'h');
+    const a = toNumber(values, 'a');
+    const h0 = h - a;
     const dsw = toNumber(values, 'dsw');
     const nsw = toNumber(values, 'nsw');
     const sw = toNumber(values, 'sw');
@@ -389,8 +392,14 @@ export const shear: CalcModule = {
 
     if (!concrete) return failure('Неизвестный класс бетона.');
     if (rsw === undefined) return failure('Неизвестный класс поперечной арматуры.');
-    if (!Number.isFinite(b) || b <= 0 || !Number.isFinite(h0) || h0 <= 0) {
-      return failure('Размеры сечения b и h0 должны быть положительными.');
+    if (!Number.isFinite(b) || b <= 0) {
+      return failure('Ширина сечения b должна быть положительной.');
+    }
+    if (!Number.isFinite(h) || h <= 0) {
+      return failure('Высота сечения h должна быть положительной.');
+    }
+    if (!Number.isFinite(a) || a <= 0 || a >= h) {
+      return failure('Расстояние a до центра нижней арматуры должно быть больше 0 и меньше h.');
     }
     const areaCm2 = barAreaCm2(dsw);
     if (areaCm2 === undefined) return failure('Диаметр хомутов не из сортамента (ГОСТ 34028-2016).');
@@ -512,6 +521,7 @@ export const shear: CalcModule = {
       {
         title: 'Составляющие',
         rows: [
+          { label: 'h0 — рабочая высота', value: h0, unit: 'мм', formula: 'h − a', digits: 1 },
           { label: 'Qb — поперечная сила от бетона', value: nToTon(result.qb), unit: 'тс', formula: 'Mb / c', digits: 2 },
           { label: 'Qsw — поперечная сила от хомутов', value: nToTon(result.qswForce), unit: 'тс', formula: '0,75·qsw·c0', digits: 2 },
           { label: 'Asw — площадь хомутов', value: asw / 100, unit: 'см²', formula: `${nsw}Ø${fmtNumber(dsw, 0)}`, digits: 3 },
@@ -555,6 +565,7 @@ export const shear: CalcModule = {
         'Наклонное сечение на действие момента: M ≤ Ms + Msw, Ms = Rs·As·zs, zs = h0 − Ns/(2·Rb·b), Msw = 0,5·qsw·c², c = 2h0, M — момент в нормальном сечении на расстоянии c от опоры (СП 63.13330.2018, п. 8.1.35, допускаемый вариант).',
         'Уменьшение Ns из-за отсутствия анкеров (п. 8.1.35, пособие 3.2.32) и приварка поперечных стержней в этой проверке не учитываются: принято полное Rs·As.',
         'Единицы: силы — тс, распределённая нагрузка — тс/м, момент Mb — кН·м; 1 тс = 9,80665 кН.',
+        'Рабочая высота h0 = h − a, где a — расстояние от нижней грани до центра тяжести растянутой арматуры.',
       ],
       groups,
     };

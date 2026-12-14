@@ -84,6 +84,17 @@ describe('описание модуля', () => {
     expect(shear.standard).toContain('8.1.34');
   });
 
+  it('высота сечения h и расстояние a до центра нижней арматуры, h0 = h − a', () => {
+    const h = shear.params.find((p) => p.id === 'h');
+    const a = shear.params.find((p) => p.id === 'a');
+    const v = values();
+
+    expect(h?.default).toBe(350);
+    expect(a?.default).toBe(35);
+    expect(shear.params.some((p) => p.id === 'h0')).toBe(false);
+    expect(rowNumber('h0 — рабочая высота', v)).toBe(315);
+  });
+
   it('силы в тс, нагрузка в тс/м', () => {
     expect(shear.params.find((p) => p.id === 'q')?.unit).toBe('тс');
     expect(shear.params.find((p) => p.id === 'q1')?.unit).toBe('тс/м');
@@ -189,7 +200,8 @@ describe('модуль: расчёт в тс', () => {
   it('пример 12 в тс: Qb + Qsw ≈ 6,47 тс, Q ≈ 5,95 тс, прочность обеспечена', () => {
     const v = values({
       b: 85,
-      h0: 315,
+      h: 350,
+      a: 35,
       concrete: 'B15',
       rsw: 'A400',
       dsw: '8',
@@ -216,7 +228,8 @@ describe('модуль: расчёт в тс', () => {
   it('пример 13 в тс: прочность обеспечена', () => {
     const v = values({
       b: 200,
-      h0: 370,
+      h: 400,
+      a: 30,
       concrete: 'B25',
       rsw: 'A240',
       dsw: '8',
@@ -274,7 +287,9 @@ describe('отказы и предупреждения', () => {
 
   it('некорректный ввод отвергается', () => {
     expect(shear.compute(values({ b: 0 })).ok).toBe(false);
-    expect(shear.compute(values({ h0: -1 })).ok).toBe(false);
+    expect(shear.compute(values({ h: 0 })).ok).toBe(false);
+    expect(shear.compute(values({ h: 350, a: 350 })).ok).toBe(false);
+    expect(shear.compute(values({ a: 0 })).ok).toBe(false);
     expect(shear.compute(values({ dsw: '7' })).ok).toBe(false);
 
     expect(shear.compute(values({ sw: 0 })).ok).toBe(false);
@@ -334,7 +349,8 @@ describe('наклонное сечение на действие момента
   it('пример 20 пособия (анкеры не учитываются, Ns = Rs·As): Ms ≈ 89 кН·м, Msw ≈ 29,6 кН·м, M ≈ 49,9 кН·м', () => {
     const v = values({
       b: 200,
-      h0: 360,
+      h: 400,
+      a: 40,
       concrete: 'B15',
       rsw: 'A240',
       dsw: '8',
@@ -362,7 +378,8 @@ describe('наклонное сечение на действие момента
   it('слабая продольная арматура и неучтённые хомуты — по моменту не обеспечена', () => {
     const v = values({
       b: 200,
-      h0: 360,
+      h: 400,
+      a: 40,
       concrete: 'B15',
       rsw: 'A240',
       dsw: '6',
