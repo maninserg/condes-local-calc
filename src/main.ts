@@ -33,7 +33,7 @@ function render(route: Route): void {
   switch (route.kind) {
     case 'home': {
       document.title = APP_TITLE;
-      shell.render([{ title: 'Главная' }], renderHome(registry));
+      shell.render([], renderHome(registry));
       break;
     }
 

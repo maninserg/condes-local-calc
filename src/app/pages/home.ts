@@ -42,21 +42,7 @@ export function renderHome(registry: CalcRegistry): HTMLElement {
     'нагрузки и основания. Всё считается в браузере — без сервера, без регистрации ' +
     'и без передачи исходных данных.';
 
-  const actions = document.createElement('div');
-  actions.className = 'hero__actions';
-
-  const toSections = document.createElement('a');
-  toSections.className = 'button';
-  toSections.href = '#sections';
-  toSections.textContent = 'Список расчётов';
-
-  const about = document.createElement('a');
-  about.className = 'button button--ghost';
-  about.href = '#intro';
-  about.textContent = 'Как это работает';
-
-  actions.append(toSections, about);
-  text.append(mark, title, subtitle, lead, actions);
+  text.append(mark, title, subtitle, lead);
 
   const art = document.createElement('div');
   art.className = 'hero__art';

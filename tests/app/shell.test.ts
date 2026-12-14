@@ -57,6 +57,28 @@ describe('Shell', () => {
     expect(root.querySelector('.main')?.textContent).not.toContain('первая страница');
   });
 
+  it('скрывает цепочку, если она пуста (главная)', () => {
+    const { root, shell } = make();
+    shell.render([], document.createElement('div'));
+
+    const crumbs = root.querySelector<HTMLElement>('.crumbs');
+    expect(crumbs?.hidden).toBe(true);
+    expect(crumbs?.textContent).toBe('');
+  });
+
+  it('снова показывает цепочку на внутренней странице', () => {
+    const { root, shell } = make();
+    shell.render([], document.createElement('div'));
+    shell.render([
+      { title: 'Главная', route: { kind: 'home' } },
+      { title: 'Расчёт' },
+    ], document.createElement('div'));
+
+    const crumbs = root.querySelector<HTMLElement>('.crumbs');
+    expect(crumbs?.hidden).toBe(false);
+    expect(crumbs?.textContent).toContain('Главная');
+  });
+
   it('очищает контейнер при создании', () => {
     const root = document.createElement('div');
     root.innerHTML = '<span>мусор</span>';

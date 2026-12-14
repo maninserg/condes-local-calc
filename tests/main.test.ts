@@ -20,6 +20,12 @@ describe('main', () => {
     expect(root?.querySelector('.sections__count')?.textContent).toBe('модулей: 0');
   });
 
+  it('не показывает крошку «Главная» на главной', () => {
+    const crumbs = document.querySelector<HTMLElement>('.crumbs');
+    expect(crumbs?.hidden).toBe(true);
+    expect(crumbs?.textContent).toBe('');
+  });
+
   it('открывает страницу отчёта по адресу', () => {
     window.location.hash = '#/report/unknown';
     window.dispatchEvent(new Event('hashchange'));

@@ -95,6 +95,13 @@ export class Shell {
   private renderCrumbs(crumbs: readonly Crumb[]): void {
     this.crumbsBar.replaceChildren();
 
+    // На главной цепочка из одного звена бессмысленна — не показываем её вообще.
+    if (crumbs.length === 0) {
+      this.crumbsBar.hidden = true;
+      return;
+    }
+    this.crumbsBar.hidden = false;
+
     crumbs.forEach((crumb, index) => {
       if (index > 0) {
         const sep = document.createElement('span');

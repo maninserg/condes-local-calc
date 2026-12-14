@@ -24,6 +24,14 @@ describe('renderHome', () => {
     expect(picture?.getAttribute('alt')).toContain('Σ');
   });
 
+  it('не показывает кнопок в герое: список расчётов сразу под картинкой', () => {
+    const page = renderHome(emptyRegistry());
+
+    expect(page.querySelector('.hero__actions')).toBeNull();
+    expect(page.querySelector('.hero a.button')).toBeNull();
+    expect(page.querySelector('.hero')?.textContent).not.toContain('Список расчётов');
+  });
+
   it('выводит заголовок и подзаголовок проекта', () => {
     const page = renderHome(emptyRegistry());
     expect(page.querySelector('.hero__title')?.textContent).toBe('Локальные расчёты');
