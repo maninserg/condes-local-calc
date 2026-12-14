@@ -131,8 +131,9 @@ function renderInputs(module: CalcModule, values: ParamValues): HTMLElement {
         continue;
       }
       layers.forEach((layer, index) => {
+        const title = layer.name?.trim() ? layer.name.trim() : `слой ${index + 1}`;
         const text =
-          `${fmtNumber(Number(layer.thicknessMm), 0)} мм; ` +
+          `${title}: ${fmtNumber(Number(layer.thicknessMm), 0)} мм; ` +
           `${fmtNumber(Number(layer.densityKgM3), 0)} кг/м³`;
         tbody.append(inputRow(`${param.label}: слой ${index + 1}`, param.id, text));
       });

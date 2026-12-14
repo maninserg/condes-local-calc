@@ -159,8 +159,8 @@ export const floorLoads: CalcModule = {
       label: 'Слои пола',
       kind: 'layers',
       default: [
-        { thicknessMm: 50, densityKgM3: 1800 },
-        { thicknessMm: 10, densityKgM3: 1000 },
+        { name: 'Стяжка', thicknessMm: 50, densityKgM3: 1800 },
+        { name: 'Покрытие', thicknessMm: 10, densityKgM3: 1000 },
       ],
       hint: 'Нагрузка слоя = толщина · удельный вес; слои можно добавлять и удалять',
     },
@@ -207,7 +207,7 @@ export const floorLoads: CalcModule = {
       return failure('Список слоёв пола задан некорректно.');
     }
     const layers = (rawLayers ?? []) as readonly LayerValue[];
-    const layerLoads: { thicknessMm: number; densityKgM3: number; value: number }[] = [];
+    const layerLoads: { name: string; thicknessMm: number; densityKgM3: number; value: number }[] = [];
     for (let i = 0; i < layers.length; i += 1) {
       const layer = layers[i];
       if (!layer) return failure(`Слой ${i + 1}: нет данных.`);
@@ -220,7 +220,11 @@ export const floorLoads: CalcModule = {
         return failure(`Слой ${i + 1}: удельный вес должен быть положительным.`);
       }
       // δ (мм) · γ (кг/м³) / 10⁶ = тс/м² (1 тс = 1000 кгс, 1 кгс ≈ 1 кг под g)
+      const name = typeof layer.name === 'string' && layer.name.trim() !== ''
+        ? layer.name.trim()
+        : `Слой ${i + 1}`;
       layerLoads.push({
+        name,
         thicknessMm: thickness,
         densityKgM3: density,
         value: (thickness * density) / 1_000_000,
@@ -289,10 +293,10 @@ export const floorLoads: CalcModule = {
     if (layerLoads.length === 0) {
       floorRows.push(loadRow('Слои пола не заданы', 0, '—'));
     } else {
-      layerLoads.forEach((layer, index) => {
+      layerLoads.forEach((layer) => {
         floorRows.push(
           loadRow(
-            `Слой ${index + 1}`,
+            layer.name,
             layer.value,
             `δ = ${fmtNumber(layer.thicknessMm, 0)} мм · γ = ${fmtNumber(layer.densityKgM3, 0)} кг/м³`,
           ),

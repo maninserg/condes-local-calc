@@ -515,7 +515,7 @@ a {
 .layers__head,
 .layers__row {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr) 28px;
+  grid-template-columns: 20px minmax(0, 1.15fr) minmax(0, 0.85fr) minmax(0, 0.85fr) 26px;
   gap: 6px;
   align-items: center;
 }
@@ -534,7 +534,12 @@ a {
 
 .layers__input {
   padding: 7px 8px;
-  font-size: 13px;
+  font-size: 12px;
+  min-width: 0;
+}
+
+.layers__input--name {
+  font-family: var(--sans);
 }
 
 .layers__remove {

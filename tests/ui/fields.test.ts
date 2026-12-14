@@ -195,8 +195,8 @@ describe('поле слоёв', () => {
     label: 'Слои пола',
     kind: 'layers',
     default: [
-      { thicknessMm: 50, densityKgM3: 1800 },
-      { thicknessMm: 10, densityKgM3: 1000 },
+      { name: 'Стяжка', thicknessMm: 50, densityKgM3: 1800 },
+      { name: 'Покрытие', thicknessMm: 10, densityKgM3: 1000 },
     ],
   };
 
@@ -204,9 +204,10 @@ describe('поле слоёв', () => {
     const field = createField(layersParam);
     expect(field.element.querySelectorAll('.layers__row')).toHaveLength(2);
     expect(field.read()).toEqual([
-      { thicknessMm: 50, densityKgM3: 1800 },
-      { thicknessMm: 10, densityKgM3: 1000 },
+      { name: 'Стяжка', thicknessMm: 50, densityKgM3: 1800 },
+      { name: 'Покрытие', thicknessMm: 10, densityKgM3: 1000 },
     ]);
+    expect(field.element.querySelectorAll('.layers__input--name')).toHaveLength(2);
   });
 
   it('добавляет и удаляет слои', () => {
@@ -215,7 +216,7 @@ describe('поле слоёв', () => {
     if (!add) throw new Error('нет кнопки добавления');
     add.click();
     expect(field.element.querySelectorAll('.layers__row')).toHaveLength(3);
-    expect(field.element.querySelectorAll('.layers__input')).toHaveLength(6);
+    expect(field.element.querySelectorAll('.layers__input')).toHaveLength(9);
 
     const remove = field.element.querySelectorAll<HTMLButtonElement>('.layers__remove')[1];
     remove?.click();
@@ -225,7 +226,7 @@ describe('поле слоёв', () => {
 
   it('записывает новое значение и блокирует ввод', () => {
     const field = createField(layersParam);
-    const next: LayerValue[] = [{ thicknessMm: 30, densityKgM3: 2000 }];
+    const next: LayerValue[] = [{ name: 'Плитка', thicknessMm: 30, densityKgM3: 2000 }];
     field.setValue(next);
     expect(field.element.querySelectorAll('.layers__row')).toHaveLength(1);
     expect(field.read()).toEqual(next);

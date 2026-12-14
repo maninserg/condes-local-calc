@@ -84,25 +84,36 @@ describe('постоянные нагрузки', () => {
   });
 
   it('пол по слоям: 50×1800 = 0,090 и 10×1000 = 0,010 тс/м², итого 0,100', () => {
-    expect(rowNumber('Слой 1', v)).toBeCloseTo(0.09, 6);
-    expect(rowNumber('Слой 2', v)).toBeCloseTo(0.01, 6);
+    expect(rowNumber('Стяжка', v)).toBeCloseTo(0.09, 6);
+    expect(rowNumber('Покрытие', v)).toBeCloseTo(0.01, 6);
     expect(rowNumber('Итого пол (нормативная)', v)).toBeCloseTo(FLOOR, 6);
     expect(rowNumber('Итого пол (расчётная)', v)).toBeCloseTo(FLOOR * LAYER_GAMMA_F, 6);
   });
 
   it('формула слоя содержит толщину и удельный вес', () => {
-    expect(row('Слой 1', v)?.formula).toContain('50');
-    expect(row('Слой 1', v)?.formula).toContain('1\u00A0800');
+    expect(row('Стяжка', v)?.formula).toContain('50');
+    expect(row('Стяжка', v)?.formula).toContain('1\u00A0800');
   });
 
   it('толщина плиты и слои масштабируют нагрузку', () => {
     const v2 = values({
       slabThickness: 250,
-      floorLayers: [{ thicknessMm: 40, densityKgM3: 2000 }],
+      floorLayers: [{ name: 'Стяжка', thicknessMm: 40, densityKgM3: 2000 }],
     });
     expect(rowNumber('Собственный вес плиты (нормативная)', v2)).toBeCloseTo(0.625, 6);
-    expect(rowNumber('Слой 1', v2)).toBeCloseTo(0.08, 6);
+    expect(rowNumber('Стяжка', v2)).toBeCloseTo(0.08, 6);
     expect(rowNumber('Итого пол (нормативная)', v2)).toBeCloseTo(0.08, 6);
+  });
+
+  it('название слоя выводится в таблице результатов, пустое — заменяется номером', () => {
+    const named = values({
+      floorLayers: [{ name: 'Керамогранит', thicknessMm: 10, densityKgM3: 2400 }],
+    });
+    expect(row('Керамогранит', named)).toBeDefined();
+    const unnamed = values({
+      floorLayers: [{ name: '   ', thicknessMm: 10, densityKgM3: 2400 }],
+    });
+    expect(row('Слой 1', unnamed)).toBeDefined();
   });
 
   it('пустой список слоёв допустим: пол = 0 и предупреждение', () => {
@@ -248,25 +259,25 @@ describe('проверка ввода', () => {
     expect(floorLoads.compute(values({ partitions: -1 })).ok).toBe(false);
     expect(floorLoads.compute(values({ roomType: 'unknown' })).ok).toBe(false);
     const badThickness = floorLoads.compute(
-      values({ floorLayers: [{ thicknessMm: 0, densityKgM3: 1800 }] }),
+      values({ floorLayers: [{ name: 'Стяжка', thicknessMm: 0, densityKgM3: 1800 }] }),
     );
     expect(badThickness.ok).toBe(false);
     expect(badThickness.warnings.join(' ')).toContain('толщина');
     const badDensity = floorLoads.compute(
-      values({ floorLayers: [{ thicknessMm: 50, densityKgM3: -1 }] }),
+      values({ floorLayers: [{ name: 'Стяжка', thicknessMm: 50, densityKgM3: -1 }] }),
     );
     expect(badDensity.ok).toBe(false);
     expect(badDensity.warnings.join(' ')).toContain('удельный вес');
   });
 
   it('числовые строки в слоях читаются с запятой', () => {
-    const layers: LayerValue[] = [{ thicknessMm: '50', densityKgM3: '1 800' }];
+    const layers: LayerValue[] = [{ name: 'Стяжка', thicknessMm: '50', densityKgM3: '1 800' }];
     // строка с пробелом нечисловая — ожидаем ошибку
     expect(floorLoads.compute(values({ floorLayers: layers })).ok).toBe(false);
     const ok = floorLoads.compute(
-      values({ floorLayers: [{ thicknessMm: '50', densityKgM3: '1800' }] }),
+      values({ floorLayers: [{ name: 'Стяжка', thicknessMm: '50', densityKgM3: '1800' }] }),
     );
     expect(ok.ok).toBe(true);
-    expect(rowNumber('Слой 1', { ...values(), floorLayers: [{ thicknessMm: '50', densityKgM3: '1800' }] })).toBeCloseTo(0.09, 6);
+    expect(rowNumber('Стяжка', { ...values(), floorLayers: [{ name: 'Стяжка', thicknessMm: '50', densityKgM3: '1800' }] })).toBeCloseTo(0.09, 6);
   });
 });

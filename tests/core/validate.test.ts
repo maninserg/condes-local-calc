@@ -28,7 +28,7 @@ const layersParam: ParamDef = {
   id: 'layers',
   label: 'Слои пола',
   kind: 'layers',
-  default: [{ thicknessMm: 50, densityKgM3: 1800 }],
+  default: [{ name: 'Стяжка', thicknessMm: 50, densityKgM3: 1800 }],
 };
 
 describe('validateValue', () => {
@@ -58,16 +58,16 @@ describe('validateValue', () => {
   });
 
   it('проверяет список слоёв: толщина и удельный вес положительные', () => {
-    const ok: LayerValue[] = [{ thicknessMm: 50, densityKgM3: 1800 }];
+    const ok: LayerValue[] = [{ name: 'Стяжка', thicknessMm: 50, densityKgM3: 1800 }];
     expect(validateValue(layersParam, ok)).toBeNull();
     expect(validateValue(layersParam, [])).toBeNull();
-    expect(validateValue(layersParam, [{ thicknessMm: 0, densityKgM3: 1800 }])?.message).toContain(
+    expect(validateValue(layersParam, [{ name: 'Стяжка', thicknessMm: 0, densityKgM3: 1800 }])?.message).toContain(
       'толщина',
     );
     expect(
-      validateValue(layersParam, [{ thicknessMm: 50, densityKgM3: -5 }])?.message,
+      validateValue(layersParam, [{ name: 'Стяжка', thicknessMm: 50, densityKgM3: -5 }])?.message,
     ).toContain('удельный вес');
-    expect(validateValue(layersParam, [{ thicknessMm: '', densityKgM3: 1800 }])?.message).toContain(
+    expect(validateValue(layersParam, [{ name: 'Стяжка', thicknessMm: '', densityKgM3: 1800 }])?.message).toContain(
       'толщина',
     );
   });

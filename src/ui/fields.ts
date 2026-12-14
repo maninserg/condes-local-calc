@@ -221,7 +221,7 @@ function buildLayersControl(initial: readonly LayerValue[]): LayersControl {
 
   const head = document.createElement('div');
   head.className = 'layers__head';
-  for (const caption of ['№', 'Толщина слоя, мм', 'Удельный вес, кг/м³', '']) {
+  for (const caption of ['№', 'Название слоя', 'Толщина, мм', 'Удельный вес, кг/м³', '']) {
     const cell = document.createElement('span');
     cell.textContent = caption;
     head.append(cell);
@@ -252,6 +252,13 @@ function buildLayersControl(initial: readonly LayerValue[]): LayersControl {
     const num = document.createElement('span');
     num.className = 'layers__num';
 
+    const name = document.createElement('input');
+    name.className = 'field__control layers__input layers__input--name';
+    name.type = 'text';
+    name.placeholder = 'Название слоя';
+    name.value = row.name ?? '';
+    name.dataset.layerField = 'name';
+
     const thickness = document.createElement('input');
     thickness.className = 'field__control layers__input';
     thickness.type = 'number';
@@ -276,7 +283,7 @@ function buildLayersControl(initial: readonly LayerValue[]): LayersControl {
     remove.textContent = '×';
     remove.title = 'Удалить слой';
 
-    line.append(num, thickness, density, remove);
+    line.append(num, name, thickness, density, remove);
     return line;
   };
 
@@ -288,7 +295,7 @@ function buildLayersControl(initial: readonly LayerValue[]): LayersControl {
   renderRows(initial);
 
   add.addEventListener('click', () => {
-    body.append(makeRow({ thicknessMm: 20, densityKgM3: 1800 }));
+    body.append(makeRow({ name: 'Новый слой', thicknessMm: 20, densityKgM3: 1800 }));
     updateNumbers();
     element.dispatchEvent(new Event('input', { bubbles: true }));
   });
@@ -308,6 +315,7 @@ function buildLayersControl(initial: readonly LayerValue[]): LayersControl {
   const read = (): LayerValue[] => {
     const rows: LayerValue[] = [];
     for (const line of body.querySelectorAll<HTMLElement>('.layers__row')) {
+      const nameInput = line.querySelector<HTMLInputElement>('[data-layer-field="name"]');
       const tInput = line.querySelector<HTMLInputElement>('[data-layer-field="thicknessMm"]');
       const dInput = line.querySelector<HTMLInputElement>('[data-layer-field="densityKgM3"]');
       const tRaw = tInput?.value ?? '';
@@ -315,6 +323,7 @@ function buildLayersControl(initial: readonly LayerValue[]): LayersControl {
       const t = parseNumber(tRaw);
       const d = parseNumber(dRaw);
       rows.push({
+        name: nameInput?.value ?? '',
         thicknessMm: t === null ? tRaw : t,
         densityKgM3: d === null ? dRaw : d,
       });

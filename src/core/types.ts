@@ -11,6 +11,8 @@ export type ParamId = string;
 
 /** Строка списка слоёв: толщина и удельный вес материала. */
 export interface LayerValue {
+  /** Название слоя (например, «Стяжка», «Покрытие»). */
+  readonly name: string;
   /** Толщина слоя, мм. */
   readonly thicknessMm: number | string;
   /** Удельный вес материала, кг/м³. */
