@@ -256,11 +256,23 @@ describe('итоговые нагрузки и сочетания', () => {
     expect(notes).toContain('9,80665');
   });
 
+  it('итоговые постоянные нагрузки вынесены перед длительной нагрузкой', () => {
+    const groups = floorLoads.compute(v).groups;
+    const permanent = groups.find((group) => group.title === 'Итоговые постоянные нагрузки');
+    expect(permanent?.rows.map((item) => item.label)).toEqual([
+      'Постоянная нагрузка (нормативная)',
+      'Постоянная нагрузка (расчётная)',
+    ]);
+    const summary = groups.find((group) => group.title === 'Итоговые нагрузки');
+    expect(summary?.rows.map((item) => item.label)).not.toContain('Постоянная нагрузка (нормативная)');
+  });
+
   it('таблицы результатов идут в требуемом порядке', () => {
     const titles = floorLoads.compute(v).groups.map((group) => group.title);
     expect(titles).toEqual([
       'Постоянные нагрузки. Перекрытие',
       'Постоянные нагрузки. Пол по слоям',
+      'Итоговые постоянные нагрузки',
       'Длительная нагрузка',
       'Полезная нагрузка',
       'Итоговые нагрузки',

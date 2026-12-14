@@ -404,9 +404,12 @@ export const floorLoads: CalcModule = {
       ),
     ];
 
-    const summaryRows: ResultRow[] = [
+    const permanentSummaryRows: ResultRow[] = [
       loadRow('Постоянная нагрузка (нормативная)', permanentNorm, 'плита + пол', 4),
       loadRow('Постоянная нагрузка (расчётная)', permanentDesign, 'плита + пол, с γf', 4),
+    ];
+
+    const summaryRows: ResultRow[] = [
       loadRow(
         'Итоговая расчётная нагрузка (I гр. ПС, основное сочетание)',
         fullDesign,
@@ -430,6 +433,7 @@ export const floorLoads: CalcModule = {
     const groups: ResultGroup[] = [
       { title: 'Постоянные нагрузки. Перекрытие', rows: slabRows },
       { title: 'Постоянные нагрузки. Пол по слоям', rows: floorRows },
+      { title: 'Итоговые постоянные нагрузки', rows: permanentSummaryRows },
       { title: 'Длительная нагрузка', rows: longRows },
       { title: 'Полезная нагрузка', rows: usefulRows },
       { title: 'Итоговые нагрузки', rows: summaryRows },
