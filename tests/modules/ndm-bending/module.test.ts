@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest';
 import {
   barsArea,
   concreteStress,
+  KN_PER_TON,
   ndmBending,
   ndmCapacity,
   steelStress,
@@ -48,12 +49,15 @@ function rowNumber(label: string, values: Record<string, number | string>): numb
   return Number(row(label, values)?.value);
 }
 
+/** Перевод кН·м → тс·м (как в модуле): книга даёт моменты в кН·м. */
+const tm = (knm: number): number => knm / KN_PER_TON;
+
 /** Числовое значение строки в указанной группе. */
 function rowNumberIn(groupTitle: string, label: string, values: Record<string, number | string>): number {
   return Number(rowIn(groupTitle, label, values)?.value);
 }
 
-/** Пример 2.1 из книги: проверка при M = 100 кН·м. */
+/** Пример 2.1 из книги: проверка при M = 100 кН·м = 10,197 тс·м. */
 const EX21 = {
   b: 250,
   h: 700,
@@ -65,7 +69,7 @@ const EX21 = {
   aTop: 30,
   concrete: 'B25',
   rebar: 'A400',
-  moment: 100,
+  moment: tm(100),
 };
 
 /** Пример 2.2 из книги: предельная несущая способность. */
@@ -108,11 +112,11 @@ describe('диаграммы материалов', () => {
 });
 
 describe('пример 2.2 из книги: несущая способность', () => {
-  it('предельный момент ≈ 645 кН·м (расхождение до 2 % из-за итераций книги)', () => {
+  it('предельный момент ≈ 645 кН·м = 65,77 тс·м (расхождение до 2 % из-за итераций книги)', () => {
     const moment = rowNumber('Предельный момент M_ult (НДМ)', EX22);
 
     expect(ndmBending.compute(EX22).ok).toBe(true);
-    expect(Math.abs(moment - 645) / 645).toBeLessThan(0.02);
+    expect(Math.abs(moment - tm(645)) / tm(645)).toBeLessThan(0.02);
   });
 
   it('предельное состояние ограничено деформацией бетона εb2 = 0,0035', () => {
@@ -122,7 +126,7 @@ describe('пример 2.2 из книги: несущая способност�
   });
 
   it('момент M = 630 кН·м из условия книги — прочность обеспечена', () => {
-    const result = ndmBending.compute({ ...EX22, moment: 630 });
+    const result = ndmBending.compute({ ...EX22, moment: tm(630) });
     const check = result.groups
       .flatMap((group) => group.rows)
       .find((item) => item.label === 'Прочность при M');
@@ -131,7 +135,7 @@ describe('пример 2.2 из книги: несущая способност�
   });
 
   it('момент выше предельного — прочность не обеспечена', () => {
-    const result = ndmBending.compute({ ...EX22, moment: 700 });
+    const result = ndmBending.compute({ ...EX22, moment: tm(700) });
     const check = result.groups
       .flatMap((group) => group.rows)
       .find((item) => item.label === 'Прочность при M');
@@ -206,20 +210,21 @@ describe('сверка с ранее выполненным расчётом б�
     moment: 0,
   };
 
-  it('НДМ даёт ≈ 164,3 кН·м (допуск 1 %)', () => {
+  it('НДМ даёт ≈ 164,3 кН·м = 16,75 тс·м (допуск 1 %)', () => {
     const moment = rowNumber('Предельный момент M_ult (НДМ)', B1);
-    expect(Math.abs(moment - 164.3) / 164.3).toBeLessThan(0.01);
+    expect(Math.abs(moment - tm(164.3)) / tm(164.3)).toBeLessThan(0.01);
   });
 
   it('расходится с классическим расчётом по п. 8.1.2 не более чем на 1 %', () => {
-    const ndm = rowNumber('Предельный момент M_ult (НДМ)', B1);
+    const ndmTm = rowNumber('Предельный момент M_ult (НДМ)', B1);
+    const ndmKn = ndmTm * KN_PER_TON;
     // классика: x = Rs·As/(Rb·b), Mu = Rb·b·x·(h0 − x/2)
     const as = 942.4778;
     const h0 = 450;
     const x = (435 * as) / (14.5 * 300);
     const classic = (14.5 * 300 * x * (h0 - x / 2)) / 1e6;
 
-    expect(Math.abs(ndm - classic) / classic).toBeLessThan(0.01);
+    expect(Math.abs(ndmKn - classic) / classic).toBeLessThan(0.01);
   });
 });
 
@@ -331,7 +336,7 @@ describe('выбор диаграммы бетона', () => {
     const two = rowNumber('Предельный момент M_ult (НДМ)', { ...EX22, diagram: 'two' });
 
     expect(row('Диаграмма бетона', { ...EX22, diagram: 'two' })?.value).toBe('двухлинейная');
-    expect(Math.abs(two - 619.4) / 619.4).toBeLessThan(0.02);
+    expect(Math.abs(two - tm(619.4)) / tm(619.4)).toBeLessThan(0.02);
     expect(two).toBeLessThan(three);
   });
 
@@ -448,5 +453,22 @@ describe('производные поля площадей', () => {
     ndmBending.normalize?.(values);
 
     expect(values.asArea).toBe(1);
+  });
+});
+
+describe('единицы моментов — тс·м', () => {
+  it('параметр момента и результат выводятся в тс·м', () => {
+    const param = ndmBending.params.find((item) => item.id === 'moment');
+    expect(param?.unit).toBe('тс·м');
+
+    const result = ndmBending.compute(EX22);
+    const row = result.groups.flatMap((group) => group.rows).find((item) => item.label === 'Предельный момент M_ult (НДМ)');
+    expect(row?.unit).toBe('тс·м');
+  });
+
+  it('1 тс = 9,80665 кН: момент 10 тс·м больше предела 65 тс·м? — нет, меньше', () => {
+    const result = ndmBending.compute({ ...EX22, moment: 10 });
+    const check = result.groups.flatMap((group) => group.rows).find((item) => item.label === 'Прочность при M');
+    expect(check?.value).toBe('обеспечена');
   });
 });

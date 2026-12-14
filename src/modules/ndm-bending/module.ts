@@ -20,6 +20,7 @@
  * когда εtop = εb2 или деформация растянутой арматуры достигает εs2.
  */
 
+import { fmtNumber } from '../../core/format';
 import { BAR_SIZES, barsAreaCm2 } from '../../core/rebar-sortament';
 import type { CalcModule, CalcResult, ParamValues, ResultGroup } from '../../core/types';
 
@@ -40,6 +41,14 @@ const ES2 = 0.025;
 
 /** Вид диаграммы сжатия бетона. */
 export type ConcreteDiagram = 'three' | 'two';
+
+/** Перевод единиц: 1 тс = 9,80665 кН (стандартное ускорение свободного падения). */
+export const KN_PER_TON = 9.80665;
+
+/** Переводит момент из кН·м (единицы формул) в тс·м (единицы ввода и вывода). */
+function knmToTm(value: number): number {
+  return value / KN_PER_TON;
+}
 
 /** Число слоёв разбиения бетона по высоте. */
 const LAYERS = 200;
@@ -422,7 +431,7 @@ export const ndmBending: CalcModule = {
         { value: 'two', label: 'Двухлинейная (εb1,red = 0,0015)' },
       ],
     },
-    { id: 'moment', label: 'Момент для проверки M (0 — не проверять)', unit: 'кН·м', kind: 'number', default: 0, min: 0, max: 100000, step: 1 },
+    { id: 'moment', label: 'Момент для проверки M (0 — не проверять)', unit: 'тс·м', kind: 'number', default: 0, min: 0, max: 100000, step: 0.1 },
   ],
 
   /**
@@ -508,6 +517,7 @@ export const ndmBending: CalcModule = {
       diagram,
     };
 
+    const momentKn = moment * KN_PER_TON; // для формул — кН·м
     const cap = ndmCapacity(section);
     const h0 = h - a;
     const warnings: string[] = [];
@@ -516,11 +526,11 @@ export const ndmBending: CalcModule = {
     const resultRows = [
       {
         label: 'Предельный момент M_ult (НДМ)',
-        value: cap.moment,
-        unit: 'кН·м',
+        value: knmToTm(cap.moment),
+        unit: 'тс·м',
         formula: 'НДМ, εb = 0,0035',
         emphasis: true,
-        digits: 1,
+        digits: 2,
       },
       {
         label: 'Кривизна при предельном состоянии',
@@ -571,10 +581,10 @@ export const ndmBending: CalcModule = {
     });
 
     if (moment > 0) {
-      const state = ndmStateForMoment(section, moment);
+      const state = ndmStateForMoment(section, momentKn);
       if (state === null) {
         warnings.push(
-          `Заданный момент M = ${moment.toFixed(1)} кН·м превышает предельный ${cap.moment.toFixed(1)} кН·м: прочность не обеспечена.`,
+          `Заданный момент M = ${fmtNumber(moment, 2)} тс·м превышает предельный ${fmtNumber(knmToTm(cap.moment), 2)} тс·м: прочность не обеспечена.`,
         );
         groups.push({
           title: 'Проверка при заданном моменте',
@@ -612,6 +622,7 @@ export const ndmBending: CalcModule = {
         'Площадь одного стержня принята по сортаменту ГОСТ 34028-2016 (таблица номинальных диаметров и площадей).',
         'Источник: СП 63.13330.2018; Трекин Н.Н., Алексейцев А.В., Бобров В.В., Домарова Е.В. «Расчёт железобетонных изгибаемых конструкций на основе нелинейной деформационной модели», МГСУ, 2023.',
         'Предельная несущая способность — максимальный момент, при котором εb ≤ 0,0035 и εs ≤ 0,025.',
+        'Единицы: моменты — тс·м (1 тс = 9,81 кН), прочности — МПа, размеры — мм; в формулах СП 63 момент получается в Н·мм и переводится в тс·м.',
       ],
       groups,
     };
