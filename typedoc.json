@@ -1,0 +1,16 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPoints": [
+    "src/core/types.ts",
+    "src/core/registry.ts",
+    "src/core/format.ts",
+    "src/core/validate.ts",
+    "src/core/debounce.ts",
+    "src/core/sections.ts"
+  ],
+  "out": "docs/api",
+  "name": "condes_local_calc — ядро",
+  "readme": "none",
+  "excludePrivate": true,
+  "excludeInternal": true
+}
