@@ -138,6 +138,10 @@ describe('пример 44 пособия', () => {
     expect(notes).toContain('таблица 4.5');
     expect(notes).toContain('таблица 4.6');
     expect(notes).toContain('S = 5/48');
+    expect(notes).toContain('Нагрузки — нормативные (γf = 1,0)');
+    expect(notes).toContain('СП 20.13330');
+    expect(notes).toContain('по табл. 8.3');
+    expect(notes).toContain('на 1 пог. м');
   });
 });
 
