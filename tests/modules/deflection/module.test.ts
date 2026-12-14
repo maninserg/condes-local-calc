@@ -56,6 +56,8 @@ describe('описание модуля', () => {
   it('по умолчанию класс бетона B25, площадь As считается по количеству и диаметру', () => {
     const concreteParam = deflection.params.find((p) => p.id === 'concrete');
     expect(concreteParam?.default).toBe('B25');
+    const spanParam = deflection.params.find((p) => p.id === 'l');
+    expect(spanParam?.default).toBe(6);
     const area = values();
     expect(area.as).toBeCloseTo(5 * 1.539, 3);
     const normalized = deflection.normalize?.({ ...area, asN: '3', asD: '20' });
@@ -86,7 +88,7 @@ describe('таблицы пособия', () => {
 
 describe('пример 44 пособия', () => {
   // Пример 44: В15, As = 7,69 см² — 5Ø14 = 7,695 см² по ГОСТ 34028-2016
-  const v = values({ concrete: 'B15', asN: '5', asD: '14' });
+  const v = values({ l: 5.6, concrete: 'B15', asN: '5', asD: '14' });
 
   it('момент M = 25,5 кН·м = 2,60 тс·м', () => {
     expect(rowNumber('Изгибающий момент M', v)).toBeCloseTo(25.5 / KN_PER_TON, 2);
@@ -118,7 +120,7 @@ describe('пример 44 пособия', () => {
   });
 
   it('при непродолжительном действии используется полная нагрузка q и αs1 = 300/Rb,ser', () => {
-    const short = values({ concrete: 'B15', asN: '5', asD: '14', duration: 'short' });
+    const short = values({ l: 5.6, concrete: 'B15', asN: '5', asD: '14', duration: 'short' });
     const result = deflection.compute(short);
     expect(result.ok).toBe(true);
     // M из q = 7,0 кН/м: 27,4 кН·м
@@ -147,7 +149,7 @@ describe('пример 44 пособия', () => {
 
 describe('схема к расчёту', () => {
   it('результат содержит SVG-схему балки и сечения вверху результатов', () => {
-    const result = deflection.compute(values({ concrete: 'B15', asN: '5', asD: '14' }));
+    const result = deflection.compute(values({ l: 5.6, concrete: 'B15', asN: '5', asD: '14' }));
     const figure = result.figures?.[0];
 
     expect(result.figures).toHaveLength(1);

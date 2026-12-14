@@ -158,7 +158,7 @@ export const deflection: CalcModule = {
   tolerancePercent: 3,
 
   params: [
-    { id: 'l', label: 'Расчётный пролёт l', unit: 'м', kind: 'number', default: 5.6, min: 0.5, max: 30, step: 0.1 },
+    { id: 'l', label: 'Расчётный пролёт l', unit: 'м', kind: 'number', default: 6, min: 0.5, max: 30, step: 0.1 },
     { id: 'b', label: 'Ширина сечения b', unit: 'мм', kind: 'number', default: 1000, min: 50, max: 5000, step: 10 },
     { id: 'h', label: 'Высота сечения h', unit: 'мм', kind: 'number', default: 200, min: 50, max: 2000, step: 10 },
     { id: 'a', label: 'Расстояние до центра тяжести нижней арматуры a', unit: 'мм', kind: 'number', default: 27, min: 5, max: 500, step: 1 },
