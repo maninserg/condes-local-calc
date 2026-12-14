@@ -58,12 +58,6 @@ export function renderHome(registry: CalcRegistry): HTMLElement {
   hero.append(text, art);
   root.append(hero);
 
-  const intro = document.createElement('section');
-  intro.id = 'intro';
-  intro.className = 'sections';
-  intro.append(renderIntro());
-  root.append(intro);
-
   const sections = document.createElement('section');
   sections.id = 'sections';
   sections.className = 'sections';
@@ -142,60 +136,4 @@ export function renderHome(registry: CalcRegistry): HTMLElement {
 
   root.append(sections);
   return root;
-}
-
-/**
- * Пояснение «как это работает»: три коротких правила проекта.
- */
-function renderIntro(): HTMLElement {
-  const block = document.createElement('article');
-  block.className = 'section';
-
-  const head = document.createElement('div');
-  head.className = 'section__head';
-
-  const title = document.createElement('h2');
-  title.className = 'section__title';
-  title.textContent = 'Как это работает';
-
-  const desc = document.createElement('p');
-  desc.className = 'section__desc';
-  desc.textContent =
-    'Расчёт пересчитывается сам при изменении любого параметра, ' +
-    'подробный отчёт печатается в PDF кнопкой на странице отчёта.';
-
-  head.append(title, desc);
-
-  const body = document.createElement('div');
-  body.className = 'section__body';
-
-  const cards = document.createElement('div');
-  cards.className = 'calc-list';
-
-  const steps: ReadonlyArray<readonly [string, string]> = [
-    ['Автономно', 'Сайт — статические файлы. Он работает без интернета и не отправляет данные.'],
-    ['Проверяемо', 'Каждая формула ссылается на пункт норм, каждый модуль покрыт тестами.'],
-    ['Модульно', 'Новый расчёт — отдельный модуль со своим описанием, формой и отчётом.'],
-  ];
-
-  for (const [stepTitle, stepText] of steps) {
-    const card = document.createElement('div');
-    card.className = 'calc-card';
-
-    const cardTitle = document.createElement('div');
-    cardTitle.className = 'calc-card__title';
-    cardTitle.textContent = stepTitle;
-
-    const cardText = document.createElement('div');
-    cardText.className = 'calc-card__meta';
-    cardText.style.fontFamily = 'inherit';
-    cardText.textContent = stepText;
-
-    card.append(cardTitle, cardText);
-    cards.append(card);
-  }
-
-  body.append(cards);
-  block.append(head, body);
-  return block;
 }

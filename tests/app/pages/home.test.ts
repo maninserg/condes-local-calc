@@ -93,11 +93,11 @@ describe('renderHome', () => {
     expect(steelSection?.querySelector('.empty')).not.toBeNull();
   });
 
-  it('объясняет принципы работы сайта', () => {
+  it('не показывает блок «Как это работает»', () => {
     const page = renderHome(emptyRegistry());
-    const intro = page.querySelector('#intro');
-    expect(intro?.textContent).toContain('Автономно');
-    expect(intro?.textContent).toContain('Проверяемо');
-    expect(intro?.textContent).toContain('Модульно');
+
+    expect(page.querySelector('#intro')).toBeNull();
+    expect(page.textContent).not.toContain('Как это работает');
+    expect(page.textContent).not.toContain('Автономно');
   });
 });
