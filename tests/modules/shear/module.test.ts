@@ -22,7 +22,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { computeShear, N_PER_TON, shear } from '../../../src/modules/shear/module';
+import { computeMomentCheck, computeShear, N_PER_TON, shear } from '../../../src/modules/shear/module';
 import type { ResultRow } from '../../../src/core/types';
 
 /** Все строки результата модуля. */
@@ -280,5 +280,101 @@ describe('отказы и предупреждения', () => {
 
   it('константа перевода: 10 тс = 98,0665 кН', () => {
     expect(N_PER_TON).toBeCloseTo(9806.65, 4);
+  });
+});
+
+describe('наклонное сечение на действие момента (п. 8.1.35)', () => {
+  it('продольная арматура задаётся диаметром и количеством, площадь — производное поле', () => {
+    const ds = shear.params.find((p) => p.id === 'ds');
+    const ns = shear.params.find((p) => p.id === 'ns');
+    const asl = shear.params.find((p) => p.id === 'asl');
+    const rs = shear.params.find((p) => p.id === 'rs');
+
+    expect(ds?.default).toBe('25');
+    expect(ns?.default).toBe('2');
+    expect(ns?.options).toHaveLength(10);
+    expect(asl?.derived).toBe(true);
+    expect(asl?.default).toBeCloseTo(981.8, 1);
+    expect(rs?.default).toBe('A400');
+    expect(rs?.options?.map((option) => option.value)).toEqual(['A240', '400', 'A500', 'A600'].map((v) => (v === '400' ? 'A400' : v)));
+  });
+
+  it('normalize считает площадь продольной арматуры по ГОСТ 34028-2016', () => {
+    expect(Number(shear.normalize?.({ ds: '25', ns: '2' })?.asl)).toBeCloseTo(981.8, 1);
+    expect(Number(shear.normalize?.({ ds: '20', ns: '3' })?.asl)).toBeCloseTo(942.6, 1);
+    expect(Number(shear.normalize?.({ ds: '12', ns: '1' })?.asl)).toBeCloseTo(113.1, 1);
+  });
+
+  it('computeMomentCheck: c = 2h0, Ms = Ns·zs, Msw = 0,5·qsw·c², M = Q·c − q1·c²/2', () => {
+    const m = computeMomentCheck({ q: 100000, q1: 20, h0: 300, nsForce: 300000, zs: 260, qsw: 100 });
+
+    expect(m.c).toBe(600);
+    expect(m.ms).toBeCloseTo(78e6, 0);
+    expect(m.msw).toBeCloseTo(18e6, 0);
+    expect(m.mSection).toBeCloseTo(60e6 - 3.6e6, 0);
+    expect(m.momentOk).toBe(true);
+  });
+
+  it('пример 20 пособия (анкеры не учитываются, Ns = Rs·As): Ms ≈ 89 кН·м, Msw ≈ 29,6 кН·м, M ≈ 49,9 кН·м', () => {
+    const v = values({
+      b: 200,
+      h0: 360,
+      concrete: 'B15',
+      rsw: 'A240',
+      dsw: '8',
+      nsw: '2',
+      sw: 150,
+      q1: ton(29),
+      q: ton(79.75),
+      ds: '25',
+      ns: '2',
+      rs: 'A400',
+    });
+    const result = shear.compute(v);
+
+    expect(result.ok).toBe(true);
+    expect(rowNumber('Ms — момент от продольной арматуры', v)).toBeCloseTo(ton(88.98), 1);
+    expect(rowNumber('Msw — момент от хомутов', v)).toBeCloseTo(ton(29.55), 1);
+    expect(rowNumber('M — момент в сечении при c = 2h0', v)).toBeCloseTo(ton(49.9), 1);
+    expect(rowNumber('Ns — усилие в продольной арматуре', v)).toBeCloseTo(ton(343.63), 1);
+    expect(rowNumber('zs — плечо внутренней пары', v)).toBeCloseTo(258.9, 1);
+    expect(rowNumber('c — длина проекции (2h0)', v)).toBe(720);
+    expect(row('Прочность наклонного сечения на действие момента', v)?.value).toBe('обеспечена');
+    expect(result.warnings).toHaveLength(0);
+  });
+
+  it('слабая продольная арматура и неучтённые хомуты — по моменту не обеспечена', () => {
+    const v = values({
+      b: 200,
+      h0: 360,
+      concrete: 'B15',
+      rsw: 'A240',
+      dsw: '6',
+      nsw: '1',
+      sw: 600,
+      q1: ton(29),
+      q: ton(79.75),
+      ds: '6',
+      ns: '1',
+      rs: 'A400',
+    });
+    const result = shear.compute(v);
+
+    expect(row('Прочность наклонного сечения на действие момента', v)?.value).toBe('не обеспечена');
+    expect(result.warnings.join(' ')).toContain('на действие момента');
+  });
+
+  it('некорректный диаметр/количество продольных стержней отвергаются', () => {
+    expect(shear.compute(values({ ds: '7' })).ok).toBe(false);
+    expect(shear.compute(values({ ns: '11' })).ok).toBe(false);
+    expect(shear.compute(values({ rs: 'A999' })).ok).toBe(false);
+  });
+
+  it('поясняет моментную проверку в примечаниях', () => {
+    const notes = shear.compute(values()).notes.join(' ');
+
+    expect(notes).toContain('8.1.35');
+    expect(notes).toContain('c = 2h0');
+    expect(notes).toContain('полное Rs·As');
   });
 });

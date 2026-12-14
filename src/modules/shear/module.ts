@@ -45,6 +45,14 @@ const CONCRETE: Readonly<Record<string, { readonly rb: number; readonly rbt: num
   B60: { rb: 33.0, rbt: 1.8 },
 };
 
+/** Продольная арматура: Rs, МПа — табл. 6.14 СП 63.13330. */
+const RS: Readonly<Record<string, number>> = {
+  A240: 215,
+  A400: 350,
+  A500: 435,
+  A600: 520,
+};
+
 /** Поперечная арматура: Rsw, МПа — табл. 6.14 СП 63.13330. */
 const RSW: Readonly<Record<string, number>> = {
   A240: 170,
@@ -156,6 +164,9 @@ export function computeShear(input: ShearInput): ShearResult {
 /** Диаметры хомутов по сортаменту ГОСТ 34028-2016, мм. */
 export const STIRRUP_DIAMETERS = BAR_SIZES.map((size) => size.d);
 
+/** Варианты количества продольных стержней. */
+const LONG_BARS_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ value: String(n), label: String(n) }));
+
 /** Варианты количества срезов хомутов в сечении. */
 const SECTIONS_OPTIONS = [1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: String(n) }));
 
@@ -163,6 +174,45 @@ const SECTIONS_OPTIONS = [1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), labe
 function toNumber(values: ParamValues, id: string): number {
   const raw = values[id];
   return typeof raw === 'number' ? raw : Number(String(raw).replace(',', '.'));
+}
+
+/** Н·мм → тс·м. */
+function nmmToTm(value: number): number {
+  return value / 9.80665e6;
+}
+
+/** Результат проверки наклонного сечения на действие момента. */
+export interface MomentCheckResult {
+  /** Длина проекции c = 2h0, мм. */
+  readonly c: number;
+  /** Ms — момент от продольной арматуры, Н·мм. */
+  readonly ms: number;
+  /** Msw — момент от хомутов, Н·мм. */
+  readonly msw: number;
+  /** M — момент в сечении при x = c от опоры, Н·мм. */
+  readonly mSection: number;
+  /** Прочность по моменту обеспечена. */
+  readonly momentOk: boolean;
+}
+
+/**
+ * Проверка наклонного сечения на действие момента по СП 63.13330.2018, п. 8.1.35
+ * (допускаемый вариант: c = 2h0, Msw = 0,5·qsw·c²).
+ * @param input данные в Н и мм
+ */
+export function computeMomentCheck(input: {
+  readonly q: number;
+  readonly q1: number;
+  readonly h0: number;
+  readonly nsForce: number;
+  readonly zs: number;
+  readonly qsw: number;
+}): MomentCheckResult {
+  const c = 2 * input.h0;
+  const ms = input.nsForce * input.zs;
+  const msw = 0.5 * input.qsw * c * c;
+  const mSection = Math.max(0, input.q * c - (input.q1 * c * c) / 2);
+  return { c, ms, msw, mSection, momentOk: mSection <= ms + msw };
 }
 
 /** Н → тс. */
@@ -173,6 +223,13 @@ function nToTon(value: number): number {
 /** тс → Н. */
 function tonToN(value: number): number {
   return value * N_PER_TON;
+}
+
+/** Площадь n стержней диаметра d по ГОСТ 34028-2016, мм² (0 при неверных данных). */
+function derivedArea(d: number, n: number): number {
+  const areaCm2 = barAreaCm2(d);
+  if (areaCm2 === undefined || !Number.isFinite(n) || n <= 0) return 0;
+  return Math.round(n * areaCm2 * 1000) / 10;
 }
 
 /** Ошибка расчёта в формате результата. */
@@ -250,6 +307,41 @@ export const shear: CalcModule = {
       hint: 'Сплошная q; с временной эквивалентной qv: q − 0,5·qv',
     },
     { id: 'q', label: 'Поперечная сила на опоре Qmax', unit: 'тс', kind: 'number', default: 6.32, min: 0, max: 10000, step: 0.1 },
+
+    {
+      id: 'ds',
+      label: 'Диаметр продольной арматуры',
+      unit: 'мм',
+      kind: 'select',
+      default: '25',
+      options: STIRRUP_DIAMETERS.map((d) => ({ value: String(d), label: `Ø${d}` })),
+    },
+    {
+      id: 'ns',
+      label: 'Количество стержней продольной арматуры',
+      kind: 'select',
+      default: '2',
+      options: LONG_BARS_OPTIONS,
+    },
+    {
+      id: 'asl',
+      label: 'Площадь продольной арматуры As',
+      unit: 'мм²',
+      kind: 'number',
+      default: 981.8,
+      min: 0,
+      max: 1000000,
+      step: 0.1,
+      derived: true,
+      hint: 'Считается: количество × площадь стержня (ГОСТ 34028-2016)',
+    },
+    {
+      id: 'rs',
+      label: 'Класс продольной арматуры',
+      kind: 'select',
+      default: 'A400',
+      options: Object.keys(RS).map((value) => ({ value, label: value })),
+    },
   ],
 
   /**
@@ -258,11 +350,10 @@ export const shear: CalcModule = {
    */
   normalize(values: ParamValues): ParamValues {
     const next: ParamValues = { ...values };
-    const dsw = toNumber(next, 'dsw');
-    const nsw = toNumber(next, 'nsw');
-    const areaCm2 = barAreaCm2(dsw);
-    const asw = areaCm2 === undefined || !Number.isFinite(nsw) || nsw <= 0 ? 0 : Math.round(nsw * areaCm2 * 1000) / 10;
+    const asw = derivedArea(toNumber(next, 'dsw'), toNumber(next, 'nsw'));
+    const asl = derivedArea(toNumber(next, 'ds'), toNumber(next, 'ns'));
     next.asw = asw;
+    next.asl = asl;
     return next;
   },
 
@@ -278,6 +369,9 @@ export const shear: CalcModule = {
     const sw = toNumber(values, 'sw');
     const q1Tm = toNumber(values, 'q1');
     const qTon = toNumber(values, 'q');
+    const ds = toNumber(values, 'ds');
+    const ns = toNumber(values, 'ns');
+    const rsClass = RS[String(values.rs ?? 'A400')];
     const concrete = CONCRETE[String(values.concrete ?? '')];
     const rsw = RSW[String(values.rsw ?? '')];
 
@@ -293,6 +387,9 @@ export const shear: CalcModule = {
     if (!Number.isFinite(sw) || sw <= 0) return failure('Шаг хомутов sw должен быть положительным.');
     if (!Number.isFinite(q1Tm) || q1Tm < 0) return failure('Нагрузка q1 не может быть отрицательной.');
     if (!Number.isFinite(qTon) || qTon < 0) return failure('Поперечная сила Q не может быть отрицательной.');
+    if (barAreaCm2(ds) === undefined) return failure('Диаметр продольной арматуры не из сортамента (ГОСТ 34028-2016).');
+    if (!Number.isInteger(ns) || ns < 1 || ns > 10) return failure('Количество стержней продольной арматуры — от 1 до 10.');
+    if (rsClass === undefined) return failure('Неизвестный класс продольной арматуры.');
 
     const result = computeShear({
       b,
@@ -306,7 +403,29 @@ export const shear: CalcModule = {
       q: tonToN(qTon),
     });
 
+    // Хомуты, учитываемые в моментной проверке
+    const qswEff = result.stirrupsIgnored ? 0 : result.qsw;
+    const asLong = derivedArea(ds, ns); // мм²
+    const nsForce = rsClass * asLong; // Н, Ns = Rs·As
+    let zs = h0 - nsForce / (2 * concrete.rb * b); // мм, СП 63 п. 8.1.35
+    if (!(zs > 0)) {
+      return failure('Продольная арматура не может быть уравновешена сжатой зоной (плечо zs ≤ 0).');
+    }
+    const moments = computeMomentCheck({
+      q: tonToN(qTon),
+      q1: q1Tm * N_PER_MM_PER_TON_PER_M,
+      h0,
+      nsForce,
+      zs,
+      qsw: qswEff,
+    });
+
     const warnings: string[] = [];
+    if (!moments.momentOk) {
+      warnings.push(
+        `Прочность наклонного сечения на действие момента не обеспечена: M = ${fmtNumber(nmmToTm(moments.mSection), 2)} тс·м > Ms + Msw = ${fmtNumber(nmmToTm(moments.ms + moments.msw), 2)} тс·м.`,
+      );
+    }
     if (!result.strutOk) {
       warnings.push(
         `Прочность по полосе между наклонными сечениями не обеспечена: Q = ${fmtNumber(qTon, 2)} тс > 0,3·Rb·b·h0 = ${fmtNumber(nToTon(result.qStrut), 2)} тс.`,
@@ -363,6 +482,11 @@ export const shear: CalcModule = {
         rows: [
           { label: 'Прочность по наклонному сечению', value: shearText, formula: 'Q ≤ Qb + Qsw' },
           { label: 'Полоса между наклонными сечениями', value: strutText, formula: 'Q ≤ 0,3·Rb·b·h0' },
+          {
+            label: 'Прочность наклонного сечения на действие момента',
+            value: moments.momentOk ? 'обеспечена' : 'не обеспечена',
+            formula: 'M ≤ Ms + Msw',
+          },
         ],
       },
       {
@@ -376,6 +500,17 @@ export const shear: CalcModule = {
           { label: 'c — длина проекции', value: result.c, unit: 'мм', formula: 'по п. 8.1.33', digits: 0 },
           { label: 'c0 — расчётная длина', value: result.c0, unit: 'мм', formula: 'min(c; 2h0)', digits: 0 },
           { label: 'Qmax', value: qTon, unit: 'тс', digits: 2 },
+        ],
+      },
+      {
+        title: 'Наклонное сечение на действие момента',
+        rows: [
+          { label: 'Ms — момент от продольной арматуры', value: nmmToTm(moments.ms), unit: 'тс·м', formula: 'Ns·zs', digits: 2 },
+          { label: 'Msw — момент от хомутов', value: nmmToTm(moments.msw), unit: 'тс·м', formula: '0,5·qsw·c²', digits: 2 },
+          { label: 'M — момент в сечении при c = 2h0', value: nmmToTm(moments.mSection), unit: 'тс·м', formula: 'Qmax·c − q1·c²/2', digits: 2 },
+          { label: 'Ns — усилие в продольной арматуре', value: nToTon(nsForce), unit: 'тс', formula: 'Rs·As', digits: 2 },
+          { label: 'zs — плечо внутренней пары', value: zs, unit: 'мм', formula: 'h0 − Ns/(2·Rb·b)', digits: 1 },
+          { label: 'c — длина проекции (2h0)', value: moments.c, unit: 'мм', formula: '2·h0', digits: 0 },
         ],
       },
       {
@@ -396,6 +531,8 @@ export const shear: CalcModule = {
         'Наклонное сечение: Q ≤ Qb + Qsw, Qb = Mb/c, Mb = 1,5·Rbt·b·h0², Qsw = 0,75·qsw·c0, qsw = Rsw·Asw/sw (п. 8.1.33).',
         'При равномерной нагрузке c = √(Mb/q1); при qsw/(Rbt·b) > 2 — c = √(Mb/(0,75·qsw + q1)); c0 = min(c; 2h0); Q = Qmax − q1·c (пособие к СП 63, п. 3.2.19).',
         'Qb принимается в пределах от 0,5·Rbt·b·h0 до 2,5·Rbt·b·h0; хомуты учитываются, если qsw ≥ 0,25·Rbt·b.',
+        'Наклонное сечение на действие момента: M ≤ Ms + Msw, Ms = Rs·As·zs, zs = h0 − Ns/(2·Rb·b), Msw = 0,5·qsw·c², c = 2h0, M — момент в нормальном сечении на расстоянии c от опоры (СП 63.13330.2018, п. 8.1.35, допускаемый вариант).',
+        'Уменьшение Ns из-за отсутствия анкеров (п. 8.1.35, пособие 3.2.32) и приварка поперечных стержней в этой проверке не учитываются: принято полное Rs·As.',
         'Единицы: силы — тс, распределённая нагрузка — тс/м, момент Mb — кН·м; 1 тс = 9,80665 кН.',
       ],
       groups,
