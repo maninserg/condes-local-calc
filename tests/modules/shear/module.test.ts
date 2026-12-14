@@ -89,6 +89,12 @@ describe('описание модуля', () => {
     expect(shear.params.find((p) => p.id === 'q1')?.unit).toBe('тс/м');
   });
 
+  it('по умолчанию бетон B25, поперечная и продольная арматура A500', () => {
+    expect(shear.params.find((p) => p.id === 'concrete')?.default).toBe('B25');
+    expect(shear.params.find((p) => p.id === 'rsw')?.default).toBe('A500');
+    expect(shear.params.find((p) => p.id === 'rs')?.default).toBe('A500');
+  });
+
   it('хомут: диаметр по сортаменту (по умолчанию Ø8), срезы (по умолчанию 2), площадь — производное поле', () => {
     const dsw = shear.params.find((p) => p.id === 'dsw');
     const nsw = shear.params.find((p) => p.id === 'nsw');
@@ -191,6 +197,9 @@ describe('модуль: расчёт в тс', () => {
       sw: 100,
       q1: ton(12.9),
       q: ton(62),
+      ds: '20',
+      ns: '3',
+      rs: 'A400',
     });
     const result = shear.compute(v);
 
@@ -232,6 +241,8 @@ describe('модуль: расчёт в тс', () => {
     expect(rowNumber('Asw — площадь хомутов', v)).toBeCloseTo(1.006, 2);
     expect(row('As — площадь продольной арматуры', v)?.unit).toBe('см²');
     expect(rowNumber('As — площадь продольной арматуры', v)).toBeCloseTo(9.818, 2);
+    expect(row('Ms + Msw (воспринимается)', v)?.unit).toBe('тс·м');
+    expect(row('Ms + Msw (воспринимается)', v)?.emphasis).toBe(true);
   });
 });
 
@@ -248,7 +259,7 @@ describe('отказы и предупреждения', () => {
     const v = values({ dsw: '6', nsw: '1', sw: 600 });
     const result = shear.compute(v);
 
-    expect(rowNumber('qsw — интенсивность хомутов', v)).toBeCloseTo(13.2, 1);
+    expect(rowNumber('qsw — интенсивность хомутов', v)).toBeCloseTo(14.2, 1);
     expect(result.warnings.join(' ')).toContain('0,25·Rbt·b');
     expect(rowNumber('Qsw — поперечная сила от хомутов', v)).toBe(0);
   });
@@ -300,7 +311,7 @@ describe('наклонное сечение на действие момента
     expect(asl?.derived).toBe(true);
     expect(asl?.unit).toBe('см²');
     expect(asl?.default).toBeCloseTo(9.818, 3);
-    expect(rs?.default).toBe('A400');
+    expect(rs?.default).toBe('A500');
     expect(rs?.options?.map((option) => option.value)).toEqual(['A240', '400', 'A500', 'A600'].map((v) => (v === '400' ? 'A400' : v)));
   });
 
