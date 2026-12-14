@@ -300,7 +300,7 @@ function toNumber(values: ParamValues, id: string): number {
 export const ndmBending: CalcModule = {
   id: 'ndm-bending',
   sectionId: 'rc',
-  title: 'Чистый изгиб',
+  title: 'Сечение ЖБ по НДМ на чистый изгиб',
   subtitle: 'Прочность прямоугольного сечения по нелинейной деформационной модели',
   standard: 'СП 63.13330.2018, п. 8.1.20–8.1.30; Трекин Н.Н. и др., 2023',
   description:
