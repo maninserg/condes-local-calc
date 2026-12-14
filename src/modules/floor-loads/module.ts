@@ -260,8 +260,6 @@ export const floorLoads: CalcModule = {
     const fullNorm = permanentNorm + partitionNorm + usefulFullNorm;
     const fullDesign = permanentDesign + partitionDesign + usefulFullDesign;
     const longNorm = permanentNorm + psiUsefulLong * usefulReducedNorm + psiPartitionLong * partitionNorm;
-    const longDesign =
-      permanentDesign + psiUsefulLong * usefulReducedDesign + psiPartitionLong * partitionDesign;
 
     const warnings: string[] = [];
     if (layerLoads.length === 0) {
@@ -421,12 +419,6 @@ export const floorLoads: CalcModule = {
         'Постоянная и длительная нагрузка (II гр. ПС)',
         longNorm,
         `пост. норм. + ψl1·0,35·qполн (${fmtNumber(psiUsefulLong, 2)}) + ψl2·перегородки (${fmtNumber(psiPartitionLong, 2)})`,
-        4,
-      ),
-      loadRow(
-        'Постоянная и длительная нагрузка (расчётная)',
-        longDesign,
-        `пост. расч. + ψl1·0,35·qполн (${fmtNumber(psiUsefulLong, 2)}) + ψl2·перегородки (${fmtNumber(psiPartitionLong, 2)})`,
         4,
       ),
     ];
