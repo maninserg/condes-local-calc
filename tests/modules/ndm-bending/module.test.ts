@@ -472,3 +472,31 @@ describe('единицы моментов — тс·м', () => {
     expect(check?.value).toBe('обеспечена');
   });
 });
+
+describe('поясняющая схема', () => {
+  it('результат содержит схему сечения с эпюрами вверху (placement top)', () => {
+    const result = ndmBending.compute(EX22);
+    const figure = result.figures?.[0];
+
+    expect(result.figures).toHaveLength(1);
+    expect(figure?.placement).toBe('top');
+    expect(figure?.title).toContain('Схема сечения');
+    const svg = figure?.svg ?? '';
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('эпюра ε');
+    expect(svg).toContain('эпюра σ');
+    expect(svg).toContain('As = 6Ø32');
+    expect(svg).toContain("A's = 3Ø12");
+    expect(svg).toContain('M_ult = 64,');
+    expect(svg).toContain('Rb = 11,5 МПа');
+    expect(svg).toContain('трёхлинейная');
+  });
+
+  it('без сжатой арматуры подпись A\'s не выводится, на двухлинейной — двухлинейная', () => {
+    const svg = ndmBending.compute({ ...EX21, diagram: 'two' }).figures?.[0]?.svg ?? '';
+
+    expect(svg).toContain('As = 3Ø32');
+    expect(svg).not.toContain("A's =");
+    expect(svg).toContain('двухлинейная');
+  });
+});

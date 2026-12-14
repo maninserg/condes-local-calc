@@ -21,6 +21,7 @@
  */
 
 import { fmtNumber } from '../../core/format';
+import { renderNdmDiagram } from './svg';
 import { BAR_SIZES, barsAreaCm2 } from '../../core/rebar-sortament';
 import type { CalcModule, CalcResult, ParamValues, ResultGroup } from '../../core/types';
 
@@ -616,6 +617,29 @@ export const ndmBending: CalcModule = {
     return {
       ok: true,
       warnings,
+      figures: [
+        {
+          title: 'Схема сечения: сжатая зона, эпюры ε и σ',
+          placement: 'top',
+          svg: renderNdmDiagram({
+            b,
+            h,
+            a,
+            aTop: section.aTop,
+            barsBottom: `${asN}Ø${asD}`,
+            barsTop: asTopN > 0 ? `${asTopN}Ø${asTopD}` : '',
+            rb: concrete.rb,
+            rs: rebar.rs,
+            x: cap.x,
+            h0,
+            epsTop: cap.epsTop,
+            epsSteel: cap.epsSteel,
+            muTm: cap.moment / KN_PER_TON,
+            diagram,
+            limitedBy: cap.limitedBy,
+          }),
+        },
+      ],
       notes: [
         'НДМ: гипотеза плоских сечений, диаграмма сжатого бетона по выбору — трёхлинейная (σb1 = 0,6Rb, εb0 = 0,002, εb2 = 0,0035) или двухлинейная (εb1,red = 0,0015, Eb,red = Rb/εb1,red), двухлинейная диаграмма арматуры (εs0 = Rs/Es, εs2 = 0,025); равновесие N = 0 решается итерационно (СП 63.13330.2018, п. 8.1.20–8.1.30).',
         'Бетон растянутой зоны в расчёте прочности не учитывается.',
