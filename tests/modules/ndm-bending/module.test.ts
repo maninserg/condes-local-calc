@@ -287,3 +287,60 @@ describe('проверка ввода', () => {
     expect(notes).toContain('растянутой зоны в расчёте прочности не учитывается');
   });
 });
+
+describe('выбор диаграммы бетона', () => {
+  it('двухлинейная: Eb,red = Rb/0,0015, затем площадка Rb до εb2', () => {
+    expect(concreteStress(0.0015, 14.5, 30000, 'two')).toBeCloseTo(14.5, 6);
+    expect(concreteStress(0.00075, 14.5, 30000, 'two')).toBeCloseTo(7.25, 6);
+    expect(concreteStress(0.0035, 14.5, 30000, 'two')).toBeCloseTo(14.5, 6);
+    expect(concreteStress(-0.001, 14.5, 30000, 'two')).toBe(0);
+  });
+
+  it('двухлинейная мягче трёхлинейной на начальном участке (B25)', () => {
+    // трёхлинейная при ε = 0,001: 8,7 + (14,5 − 8,7)·(0,001 − 0,00029)/(0,002 − 0,00029) = 11,11 МПа
+    expect(concreteStress(0.001, 14.5, 30000, 'three')).toBeCloseTo(11.11, 2);
+    // двухлинейная: Eb,red·0,001 = (14,5/0,0015)·0,001 = 9,67 МПа
+    expect(concreteStress(0.001, 14.5, 30000, 'two')).toBeCloseTo(9.67, 2);
+    expect(concreteStress(0.001, 14.5, 30000, 'two')).toBeLessThan(
+      concreteStress(0.001, 14.5, 30000, 'three'),
+    );
+  });
+
+  it('модуль предлагает оба варианта диаграммы', () => {
+    const diagram = ndmBending.params.find((param) => param.id === 'diagram');
+
+    expect(diagram?.kind).toBe('select');
+    expect(diagram?.default).toBe('three');
+    expect(diagram?.options?.map((option) => option.value)).toEqual(['three', 'two']);
+  });
+
+  it('по умолчанию считает по трёхлинейной и пишет её в результате', () => {
+    expect(row('Диаграмма бетона', EX22)?.value).toBe('трёхлинейная');
+  });
+
+  it('пример 2.2 на двухлинейной диаграмме ≈ 619 кН·м (−2,6 % к трёхлинейной)', () => {
+    const three = rowNumber('Предельный момент M_ult (НДМ)', EX22);
+    const two = rowNumber('Предельный момент M_ult (НДМ)', { ...EX22, diagram: 'two' });
+
+    expect(row('Диаграмма бетона', { ...EX22, diagram: 'two' })?.value).toBe('двухлинейная');
+    expect(Math.abs(two - 619.4) / 619.4).toBeLessThan(0.02);
+    expect(two).toBeLessThan(three);
+  });
+
+  it('пример 2.1 на двухлинейной: σs ≈ 77,6 МПа, кривизна ≈ 1,28·10⁻³ 1/м', () => {
+    const values = { ...EX21, diagram: 'two' };
+    const sigma = rowNumberIn('Проверка при заданном моменте', 'Напряжение в арматуре σs', values);
+    const curvature = rowNumberIn('Проверка при заданном моменте', 'Кривизна 1/r', values);
+
+    expect(Math.abs(sigma - 77.6) / 77.6).toBeLessThan(0.03);
+    expect(curvature).toBeGreaterThan(8.66e-4);
+    expect(curvature).toBeLessThan(1.6e-3);
+  });
+
+  it('отказывает при неизвестном виде диаграммы', () => {
+    const result = ndmBending.compute({ ...EX22, diagram: 'bilinear' });
+
+    expect(result.ok).toBe(false);
+    expect(result.warnings[0]).toContain('диаграммы');
+  });
+});

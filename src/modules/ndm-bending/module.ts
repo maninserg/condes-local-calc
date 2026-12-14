@@ -31,8 +31,14 @@ const EB0 = 0.002;
 /** Доля Rb на первой точке диаграммы: σb1 = 0,6Rb. */
 const SB1_RATIO = 0.6;
 
+/** Деформация начала площадки двухлинейной диаграммы εb1,red (кратковременное нагружение). */
+const EB1_RED = 0.0015;
+
 /** Предельная деформация арматуры εs2. */
 const ES2 = 0.025;
+
+/** Вид диаграммы сжатия бетона. */
+export type ConcreteDiagram = 'three' | 'two';
 
 /** Число слоёв разбиения бетона по высоте. */
 const LAYERS = 200;
@@ -81,6 +87,8 @@ export interface NdmSection {
   readonly rs: number;
   /** Es, МПа. */
   readonly es: number;
+  /** Диаграмма сжатия бетона: трёхлинейная или двухлинейная. */
+  readonly diagram?: ConcreteDiagram;
 }
 
 /** Состояние сечения: деформации и момент. */
@@ -100,14 +108,29 @@ export interface NdmState {
 }
 
 /**
- * Напряжение в бетоне по трёхлинейной диаграмме сжатия.
+ * Напряжение в бетоне по выбранной диаграмме сжатия.
  * В растянутой зоне бетон не учитывается (σ = 0).
+ *
+ * Трёхлинейная: σb1 = 0,6Rb при εb1 = σb1/Eb; Rb при εb0 = 0,002; площадка до εb2.
+ * Двухлинейная: линейно от 0 до Rb при εb1,red = 0,0015 (Eb,red = Rb/εb1,red),
+ * далее площадка Rb до εb2.
+ *
  * @param eps деформация (сжатие положительно)
  * @param rb расчётное сопротивление бетона сжатию, МПа
- * @param eb модуль упругости бетона, МПа
+ * @param eb модуль упругости бетона, МПа (для трёхлинейной)
+ * @param diagram вид диаграммы, по умолчанию трёхлинейная
  */
-export function concreteStress(eps: number, rb: number, eb: number): number {
+export function concreteStress(
+  eps: number,
+  rb: number,
+  eb: number,
+  diagram: ConcreteDiagram = 'three',
+): number {
   if (eps <= 0) return 0;
+  if (diagram === 'two') {
+    if (eps <= EB1_RED) return (rb / EB1_RED) * eps;
+    return rb;
+  }
   const sb1 = SB1_RATIO * rb;
   const eb1 = sb1 / eb;
   if (eps <= eb1) return eb * eps;
@@ -145,7 +168,7 @@ export function resultants(
   for (let i = 0; i < LAYERS; i += 1) {
     const z = (i + 0.5) * dz;
     const eps = epsTop - curvature * z;
-    const sigma = concreteStress(eps, s.rb, s.eb);
+    const sigma = concreteStress(eps, s.rb, s.eb, s.diagram ?? 'three');
     n += sigma * layerArea;
     m += sigma * layerArea * (s.h / 2 - z);
   }
@@ -307,6 +330,16 @@ export const ndmBending: CalcModule = {
       default: 'A500',
       options: Object.keys(REBAR).map((value) => ({ value, label: value })),
     },
+    {
+      id: 'diagram',
+      label: 'Диаграмма бетона',
+      kind: 'select',
+      default: 'three',
+      options: [
+        { value: 'three', label: 'Трёхлинейная (0,6Rb; εb0 = 0,002)' },
+        { value: 'two', label: 'Двухлинейная (εb1,red = 0,0015)' },
+      ],
+    },
     { id: 'moment', label: 'Момент для проверки M (0 — не проверять)', unit: 'кН·м', kind: 'number', default: 0, min: 0, max: 100000, step: 1 },
   ],
 
@@ -322,12 +355,17 @@ export const ndmBending: CalcModule = {
     const asTopCm2 = toNumber(values, 'asTop');
     const aTop = toNumber(values, 'aTop');
     const moment = toNumber(values, 'moment');
+    const diagramRaw = String(values.diagram ?? 'three');
     const concrete = CONCRETE[String(values.concrete ?? '')];
     const rebar = REBAR[String(values.rebar ?? '')];
 
     if (!concrete || !rebar) {
       return { ok: false, groups: [], warnings: ['Неизвестный класс бетона или арматуры.'], notes: [] };
     }
+    if (diagramRaw !== 'three' && diagramRaw !== 'two') {
+      return { ok: false, groups: [], warnings: ['Неизвестный вид диаграммы бетона.'], notes: [] };
+    }
+    const diagram: ConcreteDiagram = diagramRaw;
     if (!Number.isFinite(b) || !Number.isFinite(h) || b <= 0 || h <= 0) {
       return { ok: false, groups: [], warnings: ['Размеры сечения должны быть положительными.'], notes: [] };
     }
@@ -358,6 +396,7 @@ export const ndmBending: CalcModule = {
       eb: concrete.eb,
       rs: rebar.rs,
       es: rebar.es,
+      diagram,
     };
 
     const cap = ndmCapacity(section);
@@ -387,6 +426,10 @@ export const ndmBending: CalcModule = {
         unit: 'мм',
         formula: 'ε = 0',
         digits: 1,
+      },
+      {
+        label: 'Диаграмма бетона',
+        value: diagram === 'two' ? 'двухлинейная' : 'трёхлинейная',
       },
     ];
     groups.push({ title: 'Результат', rows: resultRows });
@@ -441,7 +484,7 @@ export const ndmBending: CalcModule = {
       ok: true,
       warnings,
       notes: [
-        'НДМ: гипотеза плоских сечений, трёхлинейная диаграмма сжатого бетона (σb1 = 0,6Rb, εb0 = 0,002, εb2 = 0,0035) и двухлинейная диаграмма арматуры (εs0 = Rs/Es, εs2 = 0,025); равновесие N = 0 решается итерационно (СП 63.13330.2018, п. 8.1.20–8.1.30).',
+        'НДМ: гипотеза плоских сечений, диаграмма сжатого бетона по выбору — трёхлинейная (σb1 = 0,6Rb, εb0 = 0,002, εb2 = 0,0035) или двухлинейная (εb1,red = 0,0015, Eb,red = Rb/εb1,red), двухлинейная диаграмма арматуры (εs0 = Rs/Es, εs2 = 0,025); равновесие N = 0 решается итерационно (СП 63.13330.2018, п. 8.1.20–8.1.30).',
         'Бетон растянутой зоны в расчёте прочности не учитывается.',
         'Источник: СП 63.13330.2018; Трекин Н.Н., Алексейцев А.В., Бобров В.В., Домарова Е.В. «Расчёт железобетонных изгибаемых конструкций на основе нелинейной деформационной модели», МГСУ, 2023.',
         'Предельная несущая способность — максимальный момент, при котором εb ≤ 0,0035 и εs ≤ 0,025.',
