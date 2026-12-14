@@ -650,8 +650,8 @@ a {
 /* ---------- рисунки (эпюры) ---------- */
 
 .figure {
-  margin: 18px 0 0;
-  padding: 12px 14px 10px;
+  margin: 18px 0 18px;
+  padding: 12px 14px 12px;
   border: 1px solid var(--line);
   border-radius: 9px;
   background: #fff;
