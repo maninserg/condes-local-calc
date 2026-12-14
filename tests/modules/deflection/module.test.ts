@@ -52,6 +52,15 @@ describe('описание модуля', () => {
   it('коэффициент S для равномерной нагрузки равен 5/48', () => {
     expect(S_UNIFORM).toBeCloseTo(5 / 48, 6);
   });
+
+  it('по умолчанию класс бетона B25, площадь As считается по количеству и диаметру', () => {
+    const concreteParam = deflection.params.find((p) => p.id === 'concrete');
+    expect(concreteParam?.default).toBe('B25');
+    const area = values();
+    expect(area.as).toBeCloseTo(5 * 1.539, 3);
+    const normalized = deflection.normalize?.({ ...area, asN: '3', asD: '20' });
+    expect(normalized?.as).toBeCloseTo(3 * 3.142, 3);
+  });
 });
 
 describe('таблицы пособия', () => {
@@ -76,7 +85,8 @@ describe('таблицы пособия', () => {
 });
 
 describe('пример 44 пособия', () => {
-  const v = values();
+  // Пример 44: В15, As = 7,69 см² — 5Ø14 = 7,695 см² по ГОСТ 34028-2016
+  const v = values({ concrete: 'B15', asN: '5', asD: '14' });
 
   it('момент M = 25,5 кН·м = 2,60 тс·м', () => {
     expect(rowNumber('Изгибающий момент M', v)).toBeCloseTo(25.5 / KN_PER_TON, 2);
@@ -108,7 +118,7 @@ describe('пример 44 пособия', () => {
   });
 
   it('при непродолжительном действии используется полная нагрузка q и αs1 = 300/Rb,ser', () => {
-    const short = values({ duration: 'short' });
+    const short = values({ concrete: 'B15', asN: '5', asD: '14', duration: 'short' });
     const result = deflection.compute(short);
     expect(result.ok).toBe(true);
     // M из q = 7,0 кН/м: 27,4 кН·м
@@ -119,7 +129,7 @@ describe('пример 44 пособия', () => {
   it('прогиб растёт при увеличении пролёта и при уменьшении армирования', () => {
     const base = rowNumber('Прогиб f', v);
     expect(rowNumber('Прогиб f', values({ l: 6.5 }))).toBeGreaterThan(base);
-    expect(rowNumber('Прогиб f', values({ as: 4 }))).toBeGreaterThan(base);
+    expect(rowNumber('Прогиб f', values({ concrete: 'B15', asN: '2', asD: '14' }))).toBeGreaterThan(base);
   });
 
   it('поясняет формулы и таблицы в примечаниях', () => {
@@ -136,7 +146,8 @@ describe('проверка ввода', () => {
     expect(deflection.compute(values({ l: 0 })).ok).toBe(false);
     expect(deflection.compute(values({ b: 0 })).ok).toBe(false);
     expect(deflection.compute(values({ a: 200 })).ok).toBe(false);
-    expect(deflection.compute(values({ as: 0 })).ok).toBe(false);
+    expect(deflection.compute(values({ asN: '0' })).ok).toBe(false);
+    expect(deflection.compute(values({ asD: 7 })).ok).toBe(false);
     expect(deflection.compute(values({ qFull: -1 })).ok).toBe(false);
     expect(deflection.compute(values({ concrete: 'B99' })).ok).toBe(false);
     expect(deflection.compute(values({ duration: 'long', qLong: 0 })).ok).toBe(false);

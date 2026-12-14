@@ -22,7 +22,14 @@
  */
 
 import { fmtNumber } from '../../core/format';
+import { BAR_SIZES, barsAreaCm2 } from '../../core/rebar-sortament';
 import type { CalcModule, CalcResult, ParamValues, ResultGroup } from '../../core/types';
+
+/** Диаметры стержней растянутой арматуры по ГОСТ 34028-2016. */
+export const DIAMETERS = BAR_SIZES.map((size) => size.d);
+
+/** Варианты количества стержней. */
+const COUNT_OPTIONS = Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: `${i + 1} шт.` }));
 
 /** Перевод: 1 тс = 9,80665 кН. */
 const KN_PER_TON = 9.80665;
@@ -158,10 +165,36 @@ export const deflection: CalcModule = {
       id: 'concrete',
       label: 'Класс бетона',
       kind: 'select',
-      default: 'B15',
+      default: 'B25',
       options: Object.keys(CONCRETE_SER).map((value) => ({ value, label: value })),
     },
-    { id: 'as', label: 'Площадь растянутой арматуры As', unit: 'см²', kind: 'number', default: 7.69, min: 0.1, max: 500, step: 0.01 },
+    {
+      id: 'asN',
+      label: 'Количество стержней растянутой арматуры',
+      kind: 'select',
+      default: '5',
+      options: COUNT_OPTIONS,
+    },
+    {
+      id: 'asD',
+      label: 'Диаметр стержней растянутой арматуры',
+      unit: 'мм',
+      kind: 'select',
+      default: '14',
+      options: DIAMETERS.map((d) => ({ value: String(d), label: `Ø${d}` })),
+    },
+    {
+      id: 'as',
+      label: 'Площадь растянутой арматуры As',
+      unit: 'см²',
+      kind: 'number',
+      default: 7.695,
+      min: 0,
+      max: 1000000,
+      step: 1,
+      derived: true,
+      hint: 'Считается по количеству и диаметру (ГОСТ 34028-2016)',
+    },
     {
       id: 'qFull',
       label: 'Полная нагрузка q',
@@ -195,6 +228,19 @@ export const deflection: CalcModule = {
   ],
 
   /**
+   * Считает производное поле площади арматуры по количеству и диаметру стержней.
+   * @param values значения из формы
+   */
+  normalize(values: ParamValues): ParamValues {
+    const next: ParamValues = { ...values };
+    const asN = toNumber(next, 'asN');
+    const asD = toNumber(next, 'asD');
+    const area = barsAreaCm2(asD, asN);
+    next.as = Number.isFinite(area) ? Math.round(area * 1000) / 1000 : 0;
+    return next;
+  },
+
+  /**
    * Выполняет расчёт прогиба.
    * @param values значения параметров
    */
@@ -203,7 +249,8 @@ export const deflection: CalcModule = {
     const bMm = toNumber(values, 'b');
     const hMm = toNumber(values, 'h');
     const aMm = toNumber(values, 'a');
-    const asCm2 = toNumber(values, 'as');
+    const asN = toNumber(values, 'asN');
+    const asD = toNumber(values, 'asD');
     const qFullTm = toNumber(values, 'qFull');
     const qLongTm = toNumber(values, 'qLong');
     const durationRaw = String(values.duration ?? 'long');
@@ -217,6 +264,11 @@ export const deflection: CalcModule = {
     if (!Number.isFinite(aMm) || aMm <= 0 || aMm >= hMm) {
       return failure('Расстояние a должно быть больше 0 и меньше h.');
     }
+    if (!Number.isInteger(asN) || asN < 1 || asN > 10) {
+      return failure('Количество стержней растянутой арматуры — от 1 до 10.');
+    }
+    if (!DIAMETERS.includes(asD)) return failure('Диаметр арматуры не из сортамента (ГОСТ 34028-2016).');
+    const asCm2 = barsAreaCm2(asD, asN);
     if (!Number.isFinite(asCm2) || asCm2 <= 0) return failure('Площадь арматуры As должна быть положительной.');
     if (!Number.isFinite(qFullTm) || qFullTm < 0 || !Number.isFinite(qLongTm) || qLongTm < 0) {
       return failure('Нагрузки не могут быть отрицательными.');
@@ -318,7 +370,7 @@ export const deflection: CalcModule = {
       notes: [
         'Кривизна на участке с трещинами — упрощённая формула (4.48) пособия к СП 63 (п. 4.25): (1/r) = (M − φ2·b·h²·Rbt,ser)/(φ1·Es·As·h0²).',
         'φ1 — таблица 4.5 пособия (строка μ′f = 0, прямоугольное сечение); при длительном действии αs1 = 560/Rb,ser, при непродолжительном — 300/Rb,ser.',
-        'φ2 — таблица 4.6 пособия (μ′ = 0); μas1 = μ·300/Rb,ser. Владжность воздуха 40–75 % (формула применима при влажности > 40 %).',
+        'φ2 — таблица 4.6 пособия (μ′ = 0); μas1 = μ·300/Rb,ser. Влажность воздуха 40–75 % (формула применима при влажности > 40 %).',
         'Прогиб — формула (4.36) пособия при S = 5/48 (свободно опёртая балка, равномерная нагрузка, таблица 4.3).',
         'Предельный прогиб — по эстетико-психологическим требованиям СП 20.13330 (прил. Е): до 1 м — l/120; 1–3 м — l/150; 3–6 м — линейно 20…30 мм; 6–24 м — l/200.',
         'Момент M = q·l²/8 — середина пролёта свободно опёртой балки; при длительном действии используется q_l (постоянные и длительные нагрузки).',
