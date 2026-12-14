@@ -53,11 +53,11 @@ describe('описание модуля', () => {
     expect(floorLoads.description).toContain('СП 20');
   });
 
-  it('по умолчанию плита 200 мм, два слоя пола, перегородки не заданы, квартиры', () => {
+  it('по умолчанию плита 200 мм, два слоя пола, перегородки 0,3 тс/м², квартиры', () => {
     const map = values();
     expect(map.slabThickness).toBe(200);
     expect(map.floorLayers).toHaveLength(2);
-    expect(map.partitions).toBe(0);
+    expect(map.partitions).toBe(0.3);
     expect(map.roomType).toBe('apartment');
   });
 
@@ -125,8 +125,8 @@ describe('постоянные нагрузки', () => {
 });
 
 describe('длительная нагрузка', () => {
-  it('перегородки не заданы — минимальные по СП 20: 0,5 кПа = 0,05099 тс/м²', () => {
-    const v = values();
+  it('перегородки не заданы (0) — минимальные по СП 20: 0,5 кПа = 0,05099 тс/м²', () => {
+    const v = values({ partitions: 0 });
     expect(rowNumber('Перегородки (нормативная)', v)).toBeCloseTo(PARTITION, 6);
     expect(row('Перегородки (нормативная)', v)?.formula).toContain('п. 8.2.2');
     expect(rowNumber('Перегородки (расчётная)', v)).toBeCloseTo(
@@ -135,10 +135,12 @@ describe('длительная нагрузка', () => {
     );
   });
 
-  it('заданные перегородки используются как есть', () => {
+  it('заданные перегородки используются как есть; по умолчанию 0,3 тс/м²', () => {
     const v = values({ partitions: 0.12 });
     expect(rowNumber('Перегородки (нормативная)', v)).toBeCloseTo(0.12, 6);
     expect(row('Перегородки (нормативная)', v)?.formula).toContain('задано');
+    expect(rowNumber('Перегородки (нормативная)', values())).toBeCloseTo(0.3, 6);
+    expect(row('Перегородки (нормативная)', values())?.formula).toContain('задано');
   });
 
   it('пониженная полезная нагрузка: 0,35·1,5 = 0,525 кПа', () => {
@@ -188,7 +190,8 @@ describe('полезная нагрузка', () => {
 });
 
 describe('итоговые нагрузки и сочетания', () => {
-  const v = values();
+  // Для проверки сочетаний с минимальными перегородками по СП 20 берём partitions = 0
+  const v = values({ partitions: 0 });
   const perm = SLAB + FLOOR;
 
   it('полная нормативная нагрузка (II гр. ПС) с ψl = 1,0 и ψt = 1,0', () => {
@@ -228,6 +231,18 @@ describe('итоговые нагрузки и сочетания', () => {
     const expected = perm + USEFUL_REDUCED * 0.95 + 0.2;
     expect(rowNumber('Постоянная и длительная нагрузка (II гр. ПС)', v2)).toBeCloseTo(
       expected,
+      6,
+    );
+  });
+
+  it('при перегородках по умолчанию 0,3 тс/м² они входят в полную и длительную нагрузку', () => {
+    const def = values();
+    expect(rowNumber('Полная нормативная нагрузка (II гр. ПС, основное сочетание)', def)).toBeCloseTo(
+      perm + 0.3 + USEFUL_FULL,
+      6,
+    );
+    expect(rowNumber('Постоянная и длительная нагрузка (II гр. ПС)', def)).toBeCloseTo(
+      perm + 0.3 + 0.95 * USEFUL_REDUCED,
       6,
     );
   });
