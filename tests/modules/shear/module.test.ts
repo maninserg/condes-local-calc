@@ -1,0 +1,257 @@
+/**
+ * Тесты модуля «Прочность наклонного сечения (поперечная сила)».
+ *
+ * Эталоны — примеры из «Пособия по проектированию бетонных и железобетонных
+ * конструкций из тяжёлого бетона без предварительного напряжения арматуры»
+ * (к СП 63.13330):
+ *
+ *  - Пример 12: ребро ТТ-образной плиты, h = 350, b = 85, a = 35 (h0 = 315),
+ *    В15 (Rb = 8,5; Rbt = 0,75), хомуты Ø8 A400 (Asw = 50,3 мм², Rsw = 280 МПа)
+ *    с шагом sw = 100 мм; q = 21,9 кН/м, qv = 18 кН/м (q1 = q − 0,5·qv = 12,9 кН/м);
+ *    Qmax = 62 кН.
+ *    Итог пособия: qsw = 140,8 Н/мм; Mb = 9,488·10⁶ Н·мм; c = 283 мм;
+ *    Qsw = 29,88 кН; Qb = 33,52 кН; Q = 58,35 кН; Qb + Qsw = 63,4 кН > 58,35 кН;
+ *    полоса 68,3 кН > 62 кН; sw,max = 102 мм > 100 мм — всё обеспечено.
+ *
+ *  - Пример 13: балка b = 200, h = 400, h0 = 370, В25 (Rbt = 1,05),
+ *    хомуты 2 ветви Ø8 A240 (Asw = 101 мм², Rsw = 170 МПа) с шагом 150 мм;
+ *    qv = 36, qg = 14 (q1 = 32 кН/м); Qmax = 137,5 кН.
+ *    Итог пособия: qsw = 114,5 Н/мм; Mb = 43,12·10⁶ Н·мм; c = 1161 мм, c0 = 2h0 = 740 мм;
+ *    Qsw = 63,55 кН; Qb = 37,14 кН (по СП 63.13330.2018 ограничивается снизу
+ *    0,5·Rbt·b·h0 = 38,85 кН); Q = 100,35 кН; 100,69 (102,4) > 100,35 — обеспечено.
+ */
+
+import { describe, expect, it } from 'vitest';
+import { computeShear, N_PER_TON, shear } from '../../../src/modules/shear/module';
+import type { ResultRow } from '../../../src/core/types';
+
+/** Все строки результата модуля. */
+function allRows(values: Record<string, number | string>): ResultRow[] {
+  return shear.compute(values).groups.flatMap((group) => [...group.rows]);
+}
+
+/** Значение строки по подписи. */
+function row(label: string, values: Record<string, number | string>): ResultRow | undefined {
+  return allRows(values).find((item) => item.label === label);
+}
+
+/** Числовое значение строки. */
+function rowNumber(label: string, values: Record<string, number | string>): number {
+  return Number(row(label, values)?.value);
+}
+
+/** кН → тс. */
+const ton = (kN: number): number => kN / 9.80665;
+
+/** Значения по умолчанию плюс переопределения. */
+function values(patch: Record<string, number | string> = {}): Record<string, number | string> {
+  const base: Record<string, number | string> = {};
+  for (const param of shear.params) base[param.id] = param.default;
+  return { ...base, ...patch };
+}
+
+/** Пример 12 пособия в единицах формул (Н, мм). */
+const EX12 = {
+  b: 85,
+  h0: 315,
+  rb: 8.5,
+  rbt: 0.75,
+  rsw: 280,
+  asw: 50.3,
+  sw: 100,
+  q1: 12.9,
+  q: 62000,
+};
+
+/** Пример 13 пособия в единицах формул (Н, мм). */
+const EX13 = {
+  b: 200,
+  h0: 370,
+  rb: 14.5,
+  rbt: 1.05,
+  rsw: 170,
+  asw: 101,
+  sw: 150,
+  q1: 32,
+  q: 137500,
+};
+
+describe('описание модуля', () => {
+  it('относится к разделу КЖ и ссылается на СП 63 п. 8.1.31–8.1.34', () => {
+    expect(shear.sectionId).toBe('rc');
+    expect(shear.id).toBe('shear');
+    expect(shear.standard).toContain('8.1.31');
+    expect(shear.standard).toContain('8.1.34');
+  });
+
+  it('силы в тс, нагрузка в тс/м', () => {
+    expect(shear.params.find((p) => p.id === 'q')?.unit).toBe('тс');
+    expect(shear.params.find((p) => p.id === 'q1')?.unit).toBe('тс/м');
+  });
+});
+
+describe('пример 12 пособия (ребро плиты, В15, Ø8 A400 шаг 100)', () => {
+  const r = computeShear(EX12);
+
+  it('интенсивность хомутов qsw = 140,8 Н/мм и Mb = 9,488·10⁶ Н·мм', () => {
+    expect(r.qsw).toBeCloseTo(140.8, 1);
+    expect(r.mb / 1e6).toBeCloseTo(9.488, 2);
+  });
+
+  it('длина проекции c = 283 мм (случай qsw/(Rbt·b) > 2)', () => {
+    expect(r.c).toBeCloseTo(283, 0);
+    expect(r.c0).toBeCloseTo(283, 0);
+  });
+
+  it('Qb = 33,52 кН, Qsw = 29,88 кН, Q = 58,35 кН', () => {
+    expect(r.qb / 1000).toBeCloseTo(33.52, 1);
+    expect(r.qswForce / 1000).toBeCloseTo(29.88, 1);
+    expect(r.qSection / 1000).toBeCloseTo(58.35, 1);
+  });
+
+  it('прочность обеспечена: Qb + Qsw = 63,4 кН > 58,35 кН', () => {
+    expect(r.shearOk).toBe(true);
+    expect((r.qb + r.qswForce) / 1000).toBeCloseTo(63.4, 0);
+  });
+
+  it('полоса между наклонными сечениями: 0,3·Rb·b·h0 = 68,3 кН > 62 кН', () => {
+    expect(r.strutOk).toBe(true);
+    expect(r.qStrut / 1000).toBeCloseTo(68.28, 1);
+  });
+
+  it('максимальный шаг sw,max = 102 мм, заданный 100 мм проходит', () => {
+    expect(r.swMax).toBeCloseTo(102, 0);
+    expect(EX12.sw).toBeLessThanOrEqual(r.swMax);
+  });
+});
+
+describe('пример 13 пособия (балка, В25, 2Ø8 A240 шаг 150)', () => {
+  const r = computeShear(EX13);
+
+  it('qsw = 114,5 Н/мм, Mb = 43,12·10⁶ Н·мм', () => {
+    expect(r.qsw).toBeCloseTo(114.5, 1);
+    expect(r.mb / 1e6).toBeCloseTo(43.12, 1);
+  });
+
+  it('c = 1161 мм (случай qsw/(Rbt·b) ≤ 2), расчётная c0 = 2h0 = 740 мм', () => {
+    expect(r.c / 1000).toBeCloseTo(1.161, 2);
+    expect(r.c0).toBeCloseTo(740, 0);
+  });
+
+  it('Q = 100,35 кН, Qsw = 63,55 кН', () => {
+    expect(r.qSection / 1000).toBeCloseTo(100.35, 1);
+    expect(r.qswForce / 1000).toBeCloseTo(63.55, 0);
+  });
+
+  it('Qb ограничен снизу 0,5·Rbt·b·h0 = 38,85 кН (по СП 63.13330.2018)', () => {
+    const raw = r.mb / r.c; // 37,14 кН по пособию
+    expect(raw / 1000).toBeCloseTo(37.14, 0);
+    expect(r.qb / 1000).toBeCloseTo(38.85, 1);
+  });
+
+  it('прочность обеспечена: Qb + Qsw = 102,4 кН > 100,35 кН', () => {
+    expect(r.shearOk).toBe(true);
+    expect((r.qb + r.qswForce) / 1000).toBeGreaterThan(100.35);
+  });
+});
+
+describe('модуль: расчёт в тс', () => {
+  it('пример 12 в тс: Qb + Qsw ≈ 6,47 тс, Q ≈ 5,95 тс, прочность обеспечена', () => {
+    const v = values({
+      b: 85,
+      h0: 315,
+      concrete: 'B15',
+      rsw: 'A400',
+      asw: 50.3,
+      sw: 100,
+      q1: ton(12.9),
+      q: ton(62),
+    });
+    const result = shear.compute(v);
+
+    expect(result.ok).toBe(true);
+    expect(rowNumber('Qb + Qsw (воспринимается)', v)).toBeCloseTo(ton(63.4), 1);
+    expect(rowNumber('Q в наклонном сечении', v)).toBeCloseTo(ton(58.35), 1);
+    expect(rowNumber('Qb — поперечная сила от бетона', v)).toBeCloseTo(ton(33.52), 1);
+    expect(rowNumber('Qsw — поперечная сила от хомутов', v)).toBeCloseTo(ton(29.88), 1);
+    expect(row('Прочность по наклонному сечению', v)?.value).toBe('обеспечена');
+    expect(row('Полоса между наклонными сечениями', v)?.value).toBe('обеспечена');
+    expect(result.warnings).toHaveLength(0);
+  });
+
+  it('пример 13 в тс: прочность обеспечена', () => {
+    const v = values({
+      b: 200,
+      h0: 370,
+      concrete: 'B25',
+      rsw: 'A240',
+      asw: 101,
+      sw: 150,
+      q1: ton(32),
+      q: ton(137.5),
+    });
+    const result = shear.compute(v);
+
+    expect(result.ok).toBe(true);
+    expect(row('Прочность по наклонному сечению', v)?.value).toBe('обеспечена');
+    expect(rowNumber('qsw — интенсивность хомутов', v)).toBeCloseTo(114.5, 0);
+  });
+
+  it('результат и составляющие с единицами тс, Н/мм, кН·м', () => {
+    const v = values();
+    expect(row('Qb — поперечная сила от бетона', v)?.unit).toBe('тс');
+    expect(row('qsw — интенсивность хомутов', v)?.unit).toBe('Н/мм');
+    expect(row('Mb', v)?.unit).toBe('кН·м');
+  });
+});
+
+describe('отказы и предупреждения', () => {
+  it('полоса не проходит при большом Q — предупреждение', () => {
+    const v = values({ q: 200 });
+    const result = shear.compute(v);
+
+    expect(row('Полоса между наклонными сечениями', v)?.value).toBe('не обеспечена');
+    expect(result.warnings.join(' ')).toContain('полосе между наклонными сечениями');
+  });
+
+  it('малая интенсивность хомутов — хомуты не учитываются, Qsw = 0', () => {
+    const v = values({ asw: 5 });
+    const result = shear.compute(v);
+
+    expect(row('qsw — интенсивность хомутов', v)).toBeDefined();
+    expect(result.warnings.join(' ')).toContain('0,25·Rbt·b');
+    expect(rowNumber('Qsw — поперечная сила от хомутов', v)).toBe(0);
+  });
+
+  it('слишком большой шаг хомутов — предупреждения', () => {
+    const v = values({ sw: 250 });
+    const result = shear.compute(v);
+
+    expect(result.warnings.join(' ')).toContain('sw,max');
+    expect(result.warnings.join(' ')).toContain('h0/2');
+  });
+
+  it('некорректный ввод отвергается', () => {
+    expect(shear.compute(values({ b: 0 })).ok).toBe(false);
+    expect(shear.compute(values({ h0: -1 })).ok).toBe(false);
+    expect(shear.compute(values({ asw: 0 })).ok).toBe(false);
+    expect(shear.compute(values({ sw: 0 })).ok).toBe(false);
+    expect(shear.compute(values({ q1: -1 })).ok).toBe(false);
+    expect(shear.compute(values({ q: -1 })).ok).toBe(false);
+    expect(shear.compute(values({ concrete: 'B99' })).ok).toBe(false);
+    expect(shear.compute(values({ rsw: 'A999' })).ok).toBe(false);
+  });
+
+  it('поясняет формулы и единицы в примечаниях', () => {
+    const notes = shear.compute(values()).notes.join(' ');
+
+    expect(notes).toContain('8.1.32');
+    expect(notes).toContain('8.1.33');
+    expect(notes).toContain('0,75·qsw');
+    expect(notes).toContain('1 тс = 9,80665 кН');
+  });
+
+  it('константа перевода: 10 тс = 98,0665 кН', () => {
+    expect(N_PER_TON).toBeCloseTo(9806.65, 4);
+  });
+});
