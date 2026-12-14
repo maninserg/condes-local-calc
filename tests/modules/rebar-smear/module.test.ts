@@ -75,6 +75,12 @@ describe('rebarSmear: описание модуля', () => {
     }
   });
 
+  it('длины по умолчанию — 0,5 м, площади — 2 см²/м', () => {
+    const defaults = rebarSmear.params.map((param) => param.default);
+
+    expect(defaults).toEqual([0.5, 0.5, 0.5, 2, 2, 2]);
+  });
+
   it('имеет адрес и допуск сверки', () => {
     expect(rebarSmear.id).toBe('rebar-smear');
     expect(rebarSmear.tolerancePercent).toBeCloseTo(0.1, 10);

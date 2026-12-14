@@ -20,7 +20,7 @@ import { fmtNumber } from '../../core/format';
 import type { CalcModule, CalcResult, ParamValues } from '../../core/types';
 
 /** Длина элемента по умолчанию, м. */
-const DEFAULT_LENGTH = 1;
+const DEFAULT_LENGTH = 0.5;
 
 /** Погонная площадь армирования по умолчанию, см²/м. */
 const DEFAULT_AREA = 2;
