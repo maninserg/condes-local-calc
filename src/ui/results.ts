@@ -32,13 +32,14 @@ export function renderResults(result: CalcResult): HTMLElement {
     root.append(grid);
   }
 
+  // Рисунки (эпюры, схемы) — сразу под карточками, над таблицами групп.
+  for (const figure of result.figures ?? []) {
+    root.append(renderFigure(figure));
+  }
+
   for (const group of result.groups) {
     const table = renderGroupTable(group);
     if (table) root.append(table);
-  }
-
-  for (const figure of result.figures ?? []) {
-    root.append(renderFigure(figure));
   }
 
   if (result.notes.length > 0) {

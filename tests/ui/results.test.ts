@@ -109,6 +109,28 @@ describe('рисунки результата (figures)', () => {
     expect(box.querySelector('.figure__body svg')).not.toBeNull();
   });
 
+  it('рисунки идут после карточек и до таблиц групп', () => {
+    const box = renderResults({
+      ok: true,
+      groups: [
+        { title: 'Результат', rows: [{ label: 'M', value: 15, unit: 'кН·м', emphasis: true }] },
+        { title: 'Опорные реакции', rows: [{ label: 'RA', value: 5, unit: 'кН' }] },
+      ],
+      warnings: [],
+      notes: [],
+      figures: [{ title: 'Эпюры', svg: '<svg viewBox="0 0 10 10"></svg>' }],
+    });
+
+    const html = box.innerHTML;
+    const cardPos = html.indexOf('class="cards"');
+    const figurePos = html.indexOf('class="figure"');
+    const tablePos = html.indexOf('<table');
+
+    expect(cardPos).toBeGreaterThanOrEqual(0);
+    expect(figurePos).toBeGreaterThan(cardPos);
+    expect(tablePos).toBeGreaterThan(figurePos);
+  });
+
   it('без figures блок рисунков не создаётся', () => {
     const box = renderResults(result);
     expect(box.querySelector('figure.figure')).toBeNull();
