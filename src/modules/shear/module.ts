@@ -266,8 +266,8 @@ export const shear: CalcModule = {
   tolerancePercent: 1,
 
   params: [
-    { id: 'b', label: 'Ширина сечения b', unit: 'мм', kind: 'number', default: 85, min: 20, max: 2000, step: 5 },
-    { id: 'h', label: 'Высота сечения h', unit: 'мм', kind: 'number', default: 350, min: 100, max: 3000, step: 5 },
+    { id: 'b', label: 'Ширина сечения b', unit: 'мм', kind: 'number', default: 150, min: 20, max: 2000, step: 5 },
+    { id: 'h', label: 'Высота сечения h', unit: 'мм', kind: 'number', default: 450, min: 100, max: 3000, step: 5 },
     { id: 'a', label: 'Расстояние до центра тяжести нижней арматуры a', unit: 'мм', kind: 'number', default: 35, min: 5, max: 1000, step: 5 },
     {
       id: 'concrete',

@@ -85,14 +85,16 @@ describe('описание модуля', () => {
   });
 
   it('высота сечения h и расстояние a до центра нижней арматуры, h0 = h − a', () => {
+    const b = shear.params.find((p) => p.id === 'b');
     const h = shear.params.find((p) => p.id === 'h');
     const a = shear.params.find((p) => p.id === 'a');
     const v = values();
 
-    expect(h?.default).toBe(350);
+    expect(b?.default).toBe(150);
+    expect(h?.default).toBe(450);
     expect(a?.default).toBe(35);
     expect(shear.params.some((p) => p.id === 'h0')).toBe(false);
-    expect(rowNumber('h0 — рабочая высота', v)).toBe(315);
+    expect(rowNumber('h0 — рабочая высота', v)).toBe(415);
   });
 
   it('силы в тс, нагрузка в тс/м', () => {
@@ -280,7 +282,7 @@ describe('отказы и предупреждения', () => {
   });
 
   it('слишком большой шаг хомутов — предупреждения', () => {
-    const v = values({ sw: 250 });
+    const v = values({ sw: 500 });
     const result = shear.compute(v);
 
     expect(result.warnings.join(' ')).toContain('sw,max');
@@ -436,11 +438,11 @@ describe('схема к расчёту', () => {
     expect(svg).toContain('<svg');
     expect(svg).toContain('Qmax = 6,32 тс');
     expect(svg).toContain('q1 = 1,32 тс/м');
-    expect(svg).toContain('c = 2h0 = 630 мм');
+    expect(svg).toContain('c = 2h0 = 830 мм');
     expect(svg).toContain('хомуты Ø8, 2 срез(а), шаг 100 мм, Asw = 1,006 см²');
     expect(svg).toContain('As = 2Ø25, 9,818 см²');
-    expect(svg).toContain('h = 350');
-    expect(svg).toContain('h0 = 315');
+    expect(svg).toContain('h = 450');
+    expect(svg).toContain('h0 = 415');
     expect(svg).toContain('a = 35');
   });
 });
