@@ -278,3 +278,27 @@ describe('rebarSmear.compute', () => {
     );
   });
 });
+
+describe('поясняющий рисунок', () => {
+  it('результат содержит SVG-рисунок после таблиц (placement after)', () => {
+    const result = rebarSmear.compute({ l1: 0.5, l2: 0.5, l3: 0.5, a1: 2, a2: 2, a3: 4 });
+    const figure = result.figures?.[0];
+
+    expect(result.figures).toHaveLength(1);
+    expect(figure?.placement).toBe('after');
+    expect(figure?.title).toContain('Пояснение');
+    const svg = figure?.svg ?? '';
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('q1 = 2,00');
+    expect(svg).toContain('q3 = 4,00');
+    expect(svg).toContain('l1 = 0,50 м');
+    expect(svg).toContain('q̄ = Σ(qᵢ·lᵢ) / Σl');
+    expect(svg).toContain('эквивалентный элемент');
+  });
+
+  it('исключённый элемент (нулевая длина) помечается на рисунке', () => {
+    const result = rebarSmear.compute({ l1: 0, l2: 0.5, l3: 0.5, a1: 0, a2: 2, a3: 2 });
+    const svg = result.figures?.[0]?.svg ?? '';
+    expect(svg).toContain('l = 0 — не учтён');
+  });
+});

@@ -24,8 +24,10 @@ export function renderResults(result: CalcResult): HTMLElement {
     root.append(notice);
   }
 
-  // Рисунки (схемы, эпюры) — перед результатами, над карточками и таблицами групп.
-  for (const figure of result.figures ?? []) {
+  // Рисунки: по умолчанию перед результатами (над карточками и таблицами);
+  // рисунки с placement: 'after' — после таблиц групп.
+  const figures = result.figures ?? [];
+  for (const figure of figures.filter((f) => f.placement !== 'after')) {
     root.append(renderFigure(figure));
   }
 
@@ -40,6 +42,10 @@ export function renderResults(result: CalcResult): HTMLElement {
   for (const group of result.groups) {
     const table = renderGroupTable(group);
     if (table) root.append(table);
+  }
+
+  for (const figure of figures.filter((f) => f.placement === 'after')) {
+    root.append(renderFigure(figure));
   }
 
   if (result.notes.length > 0) {

@@ -85,6 +85,8 @@ export interface ResultFigure {
   readonly title: string;
   /** SVG-разметка (собирается модулем, числа и подписи — только из расчёта). */
   readonly svg: string;
+  /** Где показать: `before` — перед результатами, `after` — после таблиц. По умолчанию `before`. */
+  readonly placement?: 'before' | 'after';
 }
 
 /** Результат расчёта, не зависящий от представления. */

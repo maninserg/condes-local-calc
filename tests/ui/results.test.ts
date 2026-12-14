@@ -132,6 +132,19 @@ describe('рисунки результата (figures)', () => {
     expect(tablePos).toBeGreaterThan(figurePos);
   });
 
+  it('рисунок с placement: after выводится после таблиц групп', () => {
+    const box = renderResults({
+      ok: true,
+      groups: [{ title: 'Суммы', rows: [{ label: 'Σl', value: 1.5, unit: 'м' }] }],
+      warnings: [],
+      notes: [],
+      figures: [{ title: 'Пояснение', svg: '<svg viewBox="0 0 10 10"></svg>', placement: 'after' }],
+    });
+
+    const html = box.innerHTML;
+    expect(html.indexOf('class="figure"')).toBeGreaterThan(html.indexOf('<table'));
+  });
+
   it('без figures блок рисунков не создаётся', () => {
     const box = renderResults(result);
     expect(box.querySelector('figure.figure')).toBeNull();

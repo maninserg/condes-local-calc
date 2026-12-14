@@ -22,6 +22,7 @@
 
 import { fmtNumber } from '../../core/format';
 import type { CalcModule, CalcResult, ParamValues } from '../../core/types';
+import { renderSmearDiagram } from './svg';
 
 /** Длина элемента по умолчанию, м. */
 const DEFAULT_LENGTH = 0.5;
@@ -237,6 +238,13 @@ export const rebarSmear: CalcModule = {
       ok: true,
       warnings,
       notes,
+      figures: [
+        {
+          title: 'Пояснение: размазывание арматуры по длине КЭ',
+          placement: 'after',
+          svg: renderSmearDiagram({ lengths, intensities, average, totalLength }),
+        },
+      ],
       groups: [
         {
           title: 'Результат',
