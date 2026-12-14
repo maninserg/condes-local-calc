@@ -56,6 +56,17 @@ describe('anchorage: описание модуля', () => {
     expect(anchorage.standard).toContain('10.3.25');
   });
 
+  it('диаметр стержня выбирается из сортамента ГОСТ 34028-2016', () => {
+    const d = anchorage.params.find((param) => param.id === 'd');
+    expect(d?.kind).toBe('select');
+    expect(d?.default).toBe('20');
+    expect(d?.options?.map((option) => option.value)).toEqual([
+      '6', '8', '10', '12', '14', '16', '18', '20', '22', '25', '28', '32', '36', '40',
+    ]);
+    expect(d?.options?.[0]?.label).toBe('Ø6');
+    expect(d?.options?.at(-1)?.label).toBe('Ø40');
+  });
+
   it('содержит списки классов арматуры и бетона', () => {
     const rebar = anchorage.params.find((param) => param.id === 'rebar');
     const concrete = anchorage.params.find((param) => param.id === 'concrete');
@@ -72,7 +83,7 @@ describe('anchorage: описание модуля', () => {
 
 describe('anchorage.compute', () => {
   it('на значениях по умолчанию: d=20, A500, B25 → l_an = 828,6 мм', () => {
-    const result = anchorage.compute(BASE);
+    const result = anchorage.compute({ ...BASE, d: '20' });
 
     expect(result.ok).toBe(true);
     expect(rowNumber('Требуемая длина анкеровки l_an', BASE)).toBeCloseTo(829, 0);

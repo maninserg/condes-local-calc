@@ -23,6 +23,7 @@
  */
 
 import { fmtNumber } from '../../core/format';
+import { BAR_SIZES } from '../../core/rebar-sortament';
 import type { CalcModule, CalcResult, ParamDef, ParamValues } from '../../core/types';
 import { renderAnchorageDiagram } from './svg';
 
@@ -121,7 +122,14 @@ export const anchorage: CalcModule = {
   tolerancePercent: 0.5,
 
   params: [
-    { id: 'd', label: 'Диаметр стержня d', unit: 'мм', kind: 'number', default: 20, min: 6, max: 40, step: 2 },
+    {
+      id: 'd',
+      label: 'Диаметр стержня d',
+      unit: 'мм',
+      kind: 'select',
+      default: '20',
+      options: BAR_SIZES.map((size) => ({ value: String(size.d), label: `Ø${size.d}` })),
+    },
     {
       id: 'rebar',
       label: 'Класс арматуры',
