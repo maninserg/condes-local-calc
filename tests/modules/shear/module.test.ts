@@ -430,6 +430,7 @@ describe('схема к расчёту', () => {
     const figure = result.figures?.[0];
 
     expect(result.figures).toHaveLength(1);
+    expect(figure?.placement).toBe('top');
     expect(figure?.title).toContain('Схема');
     const svg = figure?.svg ?? '';
     expect(svg).toContain('<svg');

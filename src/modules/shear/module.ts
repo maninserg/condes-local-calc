@@ -564,6 +564,7 @@ export const shear: CalcModule = {
       figures: [
         {
           title: 'Схема: действующие силы и параметры расчёта',
+          placement: 'top',
           svg: renderShearDiagram({
             b,
             h,

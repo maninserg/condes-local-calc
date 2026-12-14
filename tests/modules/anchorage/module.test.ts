@@ -211,3 +211,28 @@ describe('anchorage.compute', () => {
     expect(notes).toContain('мелкозернистого бетона');
   });
 });
+
+describe('поясняющая схема', () => {
+  it('результат содержит SVG-схему анкеровки вверху результатов (placement top)', () => {
+    const result = anchorage.compute(BASE);
+    const figure = result.figures?.[0];
+
+    expect(result.figures).toHaveLength(1);
+    expect(figure?.title).toContain('Схема анкеровки');
+    expect(figure?.placement).toBe('top');
+    const svg = figure?.svg ?? '';
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('l0,an = 829 мм');
+    expect(svg).toContain('l_an = 829 мм');
+    expect(svg).toContain('минимум: 15d = 300 мм');
+    expect(svg).toContain('Ø20');
+    expect(svg).toContain('бетон B25');
+    expect(svg).toContain('полное Rs');
+  });
+
+  it('на схеме подписано, если длина принята по минимуму', () => {
+    const result = anchorage.compute({ ...BASE, state: 'compression', d: 10, concrete: 'B60' });
+    const svg = result.figures?.[0]?.svg ?? '';
+    expect(svg).toContain('принята по минимуму');
+  });
+});

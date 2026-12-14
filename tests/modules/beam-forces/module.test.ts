@@ -75,6 +75,7 @@ describe('расчёт по умолчанию: простая балка 6 м, 
     const result = beamForces.compute(v);
 
     expect(result.figures).toHaveLength(1);
+    expect(result.figures?.[0]?.placement).toBe('top');
     expect(result.figures?.[0]?.title).toContain('эпюры');
     expect(result.figures?.[0]?.svg).toContain('<svg');
     expect(result.figures?.[0]?.svg).toContain('<polyline');

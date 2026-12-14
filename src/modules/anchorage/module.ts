@@ -24,6 +24,7 @@
 
 import { fmtNumber } from '../../core/format';
 import type { CalcModule, CalcResult, ParamDef, ParamValues } from '../../core/types';
+import { renderAnchorageDiagram } from './svg';
 
 /**
  * Арматура: Rs (п. 6.2.10, табл. 6.14) и η1 (п. 10.3.24).
@@ -227,6 +228,27 @@ export const anchorage: CalcModule = {
     return {
       ok: true,
       warnings,
+      figures: [
+        {
+          title: 'Схема анкеровки стержня в бетоне',
+          placement: 'top',
+          svg: renderAnchorageDiagram({
+            d,
+            rebar: rebarKey,
+            rs: rebar.rs,
+            concrete: concreteKey,
+            rbt,
+            l0,
+            lan,
+            alpha1,
+            ratio,
+            minByDiameter,
+            minAbs: MIN_ABS_MM,
+            minByBase,
+            minimum,
+          }),
+        },
+      ],
       notes: [
         'Базовая длина: l0,an = Rs·As/(Rbond·us), Rbond = η1·η2·Rbt (СП 63.13330.2018, п. 10.3.24).',
         'Требуемая длина: l_an = α1·l0,an·(As,cal/As,ef) (п. 10.3.25); принята не менее 15d, 200 мм и 0,3·l0,an.',

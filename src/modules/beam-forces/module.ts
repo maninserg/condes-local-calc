@@ -240,6 +240,7 @@ export const beamForces: CalcModule = {
       figures: [
         {
           title: 'Схема балки и эпюры M и Q',
+          placement: 'top',
           svg: renderBeamDiagrams(problem, solution),
         },
       ],
