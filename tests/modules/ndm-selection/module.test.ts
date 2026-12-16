@@ -66,14 +66,14 @@ describe('описание модуля', () => {
     expect(ndmSelection.description).toContain('примерами 2 и 4');
   });
 
-  it('по умолчанию настроен на пример 2 пособия', () => {
+  it('значения по умолчанию: 300×600, a = 40, a’ = 30, В25, А500', () => {
     const map = values();
     expect(map.b).toBe(300);
     expect(map.h).toBe(600);
     expect(map.a).toBe(40);
     expect(map.aTop).toBe(30);
-    expect(map.concrete).toBe('B15');
-    expect(map.rebar).toBe('A400');
+    expect(map.concrete).toBe('B25');
+    expect(map.rebar).toBe('A500');
     expect(map.diagram).toBe('three');
     expect(Number(map.moment)).toBeCloseTo(20.39, 2);
   });
@@ -88,13 +88,15 @@ describe('пример 2 пособия: одинарное армировани
   });
 
   it('требуемая площадь растянутой арматуры ≈ 1205 мм² (пособие 1195 мм², 2Ø28 = 1232)', () => {
-    const as = rowNumber('Площадь As', EX2);
+    const as = rowNumber('Площадь As', EX2) * 100;
     expect(Math.abs(as - 1195) / 1195).toBeLessThan(0.02);
     expect(rowNumber('Требуемая площадь растянутой арматуры As', EX2)).toBeCloseTo(as / 100, 2);
   });
 
   it('сжатая арматура не требуется: A’s = 0, тип — одинарное армирование', () => {
     expect(rowNumber('Площадь A’s', EX2)).toBe(0);
+    expect(row('Площадь As', EX2)?.unit).toBe('см²');
+    expect(row('Площадь A’s', EX2)?.unit).toBe('см²');
     expect(String(row('Тип армирования', EX2)?.value)).toContain('одинарное');
     expect(row('Рекомендуемые стержни сверху', EX2)?.value).toBe('не требуется');
   });
@@ -110,7 +112,7 @@ describe('пример 2 пособия: одинарное армировани
     const match = /^(\d+)Ø(\d+) \(([\d,]+) см²\)$/.exec(text);
     expect(match).not.toBeNull();
     const areaCm2 = Number(match?.[3]?.replace(',', '.'));
-    expect(areaCm2 * 100).toBeGreaterThanOrEqual(rowNumber('Площадь As', EX2) - 1e-6);
+    expect(areaCm2).toBeGreaterThanOrEqual(rowNumber('Площадь As', EX2) - 1e-6);
   });
 });
 
@@ -124,19 +126,19 @@ describe('пример 4 пособия: двойное армирование',
   });
 
   it('As ≈ 3719 мм² (пособие 3782 мм², расхождение < 3 %)', () => {
-    const as = rowNumber('Площадь As', EX4);
+    const as = rowNumber('Площадь As', EX4) * 100;
     expect(Math.abs(as - 3782) / 3782).toBeLessThan(0.03);
   });
 
   it('суммарная площадь as + a\'s ≈ 4709 мм² (пособие 3782 + 870 = 4652, расхождение < 2 %)', () => {
     const total = rowNumber('Суммарная площадь As + A’s', EX4) * 100;
     expect(Math.abs(total - 4652) / 4652).toBeLessThan(0.02);
-    expect(rowNumber('Площадь As', EX4) + rowNumber('Площадь A’s', EX4)).toBeCloseTo(total, -1);
+    expect((rowNumber('Площадь As', EX4) + rowNumber('Площадь A’s', EX4)) * 100).toBeCloseTo(total, -1);
   });
 
   it('подобранные площади по НДМ дают предельный момент M = 780 кН·м', () => {
-    const as = rowNumber('Площадь As', EX4);
-    const asTop = rowNumber('Площадь A’s', EX4);
+    const as = rowNumber('Площадь As', EX4) * 100;
+    const asTop = rowNumber('Площадь A’s', EX4) * 100;
     const cap = ndmCapacity({
       b: 300,
       h: 800,

@@ -378,14 +378,14 @@ export const ndmSelection: CalcModule = {
       id: 'concrete',
       label: 'Класс бетона',
       kind: 'select',
-      default: 'B15',
+      default: 'B25',
       options: Object.keys(CONCRETE).map((value) => ({ value, label: value })),
     },
     {
       id: 'rebar',
       label: 'Класс арматуры',
       kind: 'select',
-      default: 'A400',
+      default: 'A500',
       options: Object.keys(REBAR).map((value) => ({ value, label: value })),
     },
     {
@@ -486,8 +486,8 @@ export const ndmSelection: CalcModule = {
             emphasis: true,
             digits: 2,
           },
-          { label: 'Площадь As', value: result.asBottom, unit: 'мм²', formula: 'n·A₁', digits: 0 },
-          { label: 'Площадь A’s', value: result.asTop, unit: 'мм²', formula: 'n·A₁', digits: 0 },
+          { label: 'Площадь As', value: result.asBottom / 100, unit: 'см²', formula: 'подбор по НДМ', digits: 2 },
+          { label: 'Площадь A’s', value: result.asTop / 100, unit: 'см²', formula: 'подбор по НДМ', digits: 2 },
           { label: 'Суммарная площадь As + A’s', value: result.total / 100, unit: 'см²', digits: 2 },
           {
             label: 'Тип армирования',
