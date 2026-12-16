@@ -360,7 +360,7 @@ export function recommendBars(areaMm2: number): { n: number; d: number; areaCm2:
 export const ndmSelection: CalcModule = {
   id: 'ndm-selection',
   sectionId: 'rc',
-  title: 'Прочность нормальных сечений по НДМ при чистом изгибе (подбор)',
+  title: 'Прочность нормального сечения по НДМ при чистом изгибе (подбор)',
   subtitle: 'Подбор растянутой и сжатой арматуры прямоугольного сечения по нелинейной деформационной модели',
   standard: 'СП 63.13330.2018, п. 8.1.20–8.1.30; Пособие к СП 63, примеры 2, 4; Трекин Н.Н. и др., 2023',
   description:
