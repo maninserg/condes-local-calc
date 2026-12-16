@@ -340,7 +340,7 @@ function toNumber(values: ParamValues, id: string): number {
 export const ndmBending: CalcModule = {
   id: 'ndm-bending',
   sectionId: 'rc',
-  title: 'Прочность нормальных сечений по НДМ при чистом изгибе (проверка)',
+  title: 'Прочность нормального сечения по НДМ при чистом изгибе (проверка)',
   subtitle: 'Прочность прямоугольного сечения по нелинейной деформационной модели',
   standard: 'СП 63.13330.2018, п. 8.1.20–8.1.30; Трекин Н.Н. и др., 2023',
   description:
