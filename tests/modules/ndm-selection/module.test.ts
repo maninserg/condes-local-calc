@@ -11,7 +11,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { ndmSelection, recommendBars, selectNdmReinforcement } from '../../../src/modules/ndm-selection/module';
+import { barPlacement, ndmSelection, recommendBars, selectNdmReinforcement } from '../../../src/modules/ndm-selection/module';
 import { CONCRETE, EB2, KN_PER_TON, REBAR, ndmCapacity } from '../../../src/modules/ndm-bending/module';
 import type { ParamValues, ResultRow } from '../../../src/core/types';
 
@@ -183,6 +183,34 @@ describe('граничные случаи и вспомогательные фу
     expect(bars).not.toBeNull();
     expect((bars?.areaCm2 ?? 0) * 100).toBeGreaterThanOrEqual(1195);
     expect((bars?.areaCm2 ?? 0) * 100).toBeLessThan(1250);
+  });
+
+  it('конструктивные требования размещения в один ряд по ширине', () => {
+    const bottom = barPlacement(3, 20, { widthMm: 300, position: 'bottom' });
+    expect(bottom.coverMm).toBe(20);
+    expect(bottom.clearSpacingMm).toBe(25);
+    expect(bottom.requiredWidthMm).toBe(150);
+    const top = barPlacement(3, 20, { widthMm: 300, position: 'top' });
+    expect(top.clearSpacingMm).toBe(30);
+    expect(top.requiredWidthMm).toBe(160);
+    const big = barPlacement(2, 32, { widthMm: 160, position: 'bottom' });
+    expect(big.coverMm).toBe(32);
+    expect(big.clearSpacingMm).toBe(32);
+    expect(big.requiredWidthMm).toBe(160);
+  });
+
+  it('recommendBars учитывает ширину: при тесной ширине возвращает null', () => {
+    expect(recommendBars(1195, { widthMm: 100, position: 'bottom' })).toBeNull();
+    const bars = recommendBars(1195, { widthMm: 120, position: 'bottom' });
+    expect(bars).toEqual({ n: 1, d: 40, areaCm2: 12.566 });
+  });
+
+  it('если разместить арматуру по ширине нельзя — выводится «невозможно»', () => {
+    const v = values({ b: 100, h: 600, a: 40, aTop: 30, concrete: 'B15', rebar: 'A400', moment: 200 / KN_PER_TON });
+    const res = ndmSelection.compute(v);
+    expect(res.ok).toBe(true);
+    expect(row('Рекомендуемые стержни снизу', v)?.value).toBe('невозможно');
+    expect(res.warnings.join(' ')).toContain('Не удаётся разместить');
   });
 
   it('selectNdmReinforcement возвращает Аs и A’s напрямую', () => {
