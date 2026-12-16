@@ -336,61 +336,12 @@ export function selectNdmReinforcement(input: NdmSelectionInput): NdmSelectionRe
   };
 }
 
-/** Условия размещения стержней в один ряд по ширине сечения. */
-export interface BarPlacement {
-  /** Ширина сечения b, мм. */
-  readonly widthMm: number;
-  /** Положение ряда: нижняя (растянутая) или верхняя (сжатая) арматура. */
-  readonly position: 'bottom' | 'top';
-}
-
-/** Нормативные параметры размещения стержней в один ряд по ширине. */
-export interface BarPlacementRules {
-  /** Защитный слой сбоку, мм. */
-  readonly coverMm: number;
-  /** Минимальное расстояние в свету между стержнями, мм. */
-  readonly clearSpacingMm: number;
-  /** Минимальная требуемая ширина сечения, мм. */
-  readonly requiredWidthMm: number;
-}
-
-/**
- * Проверяет размещение n стержней диаметра d в один ряд по ширине b:
- * защитный слой сбоку c = max(20 мм; d) (СП 63, табл. 10.1, п. 10.3.2);
- * расстояние в свету s = max(d; 25 мм — снизу, 30 мм — сверху) (п. 10.3.5).
- * @param n количество стержней
- * @param d диаметр, мм
- * @param placement ширина сечения и положение ряда
- */
-export function barPlacement(
-  n: number,
-  d: number,
-  placement: BarPlacement,
-): BarPlacementRules {
-  const coverMm = Math.max(20, d);
-  const clearSpacingMm = Math.max(d, placement.position === 'bottom' ? 25 : 30);
-  const requiredWidthMm = 2 * coverMm + n * d + Math.max(0, n - 1) * clearSpacingMm;
-  return { coverMm, clearSpacingMm, requiredWidthMm };
-}
-
-/**
- * Рекомендуемый набор стержней по сортаменту: минимальная площадь ≥ требуемой,
- * размещаемый в один ряд по ширине сечения по конструктивным требованиям СП 63.
- * @param areaMm2 требуемая площадь, мм²
- * @param placement ширина сечения и положение ряда; без него ширина не проверяется
- */
-export function recommendBars(
-  areaMm2: number,
-  placement?: BarPlacement,
-): { n: number; d: number; areaCm2: number } | null {
+/** Рекомендуемый набор стержней по сортаменту: минимальная площадь ≥ требуемой. */
+export function recommendBars(areaMm2: number): { n: number; d: number; areaCm2: number } | null {
   if (!(areaMm2 > 0)) return null;
   let best: { n: number; d: number; areaCm2: number } | null = null;
   for (let n = 1; n <= 20; n += 1) {
     for (const size of BAR_SIZES) {
-      if (placement) {
-        const rules = barPlacement(n, size.d, placement);
-        if (rules.requiredWidthMm > placement.widthMm + 1e-6) continue;
-      }
       const area = n * size.areaCm2 * 100;
       if (area + 1e-6 < areaMm2) continue;
       if (
@@ -494,32 +445,16 @@ export const ndmSelection: CalcModule = {
     });
     if (!result) return failure('Не удалось подобрать арматуру при заданных параметрах сечения и момента.');
 
-    const bottomBars = recommendBars(result.asBottom, { widthMm: b, position: 'bottom' });
-    const topBars = recommendBars(result.asTop, { widthMm: b, position: 'top' });
-    const bottomImpossible = result.asBottom > 0 && !bottomBars;
-    const topImpossible = result.asTop > 0 && !topBars;
+    const bottomBars = recommendBars(result.asBottom);
+    const topBars = recommendBars(result.asTop);
     const bottomText = bottomBars
       ? `${bottomBars.n}Ø${bottomBars.d} (${fmtNumber(bottomBars.areaCm2, 3)} см²)`
-      : bottomImpossible
-        ? 'невозможно'
-        : '—';
+      : '—';
     const topText = topBars
       ? `${topBars.n}Ø${topBars.d} (${fmtNumber(topBars.areaCm2, 3)} см²)`
-      : topImpossible
-        ? 'невозможно'
-        : 'не требуется';
+      : 'не требуется';
     const h0 = h - a;
     const warnings: string[] = [];
-    if (bottomImpossible) {
-      warnings.push(
-        `Не удаётся разместить требуемую нижнюю арматуру As = ${fmtNumber(result.asBottom / 100, 2)} см² в один ряд по ширине b = ${fmtNumber(b, 0)} мм с защитным слоем не менее 20 мм (и не менее d) и расстоянием в свету не менее 25 мм: увеличьте ширину сечения или уменьшите момент.`,
-      );
-    }
-    if (topImpossible) {
-      warnings.push(
-        `Не удаётся разместить требуемую верхнюю арматуру A’s = ${fmtNumber(result.asTop / 100, 2)} см² в один ряд по ширине b = ${fmtNumber(b, 0)} мм с защитным слоем не менее 20 мм (и не менее d) и расстоянием в свету не менее 30 мм: увеличьте ширину сечения или уменьшите момент.`,
-      );
-    }
     if (result.total > 0.04 * b * h) {
       warnings.push(
         `Суммарная площадь арматуры ${fmtNumber(result.total / 100, 2)} см² превышает 4 % площади бетона (${fmtNumber((0.04 * b * h) / 100, 2)} см²): проверьте размеры сечения.`,
@@ -562,12 +497,12 @@ export const ndmSelection: CalcModule = {
           {
             label: 'Рекомендуемые стержни снизу',
             value: bottomText,
-            formula: 'минимальная площадь ≥ As, размещение в 1 ряд по ширине b с min расстоянием в свету',
+            formula: 'минимальная площадь ≥ As по ГОСТ 34028-2016',
           },
           {
             label: 'Рекомендуемые стержни сверху',
             value: topText,
-            formula: 'минимальная площадь ≥ A’s, размещение в 1 ряд по ширине b с min расстоянием в свету',
+            formula: 'минимальная площадь ≥ A’s по ГОСТ 34028-2016',
           },
           { label: 'Изгибающий момент M', value: moment, unit: 'тс·м', formula: 'задан', digits: 2 },
         ],
@@ -620,7 +555,7 @@ export const ndmSelection: CalcModule = {
         'Подбор по НДМ: для заданного момента M находится минимальная суммарная площадь As + A’s, обеспечивающая равновесие N = 0 и момент M при граничном состоянии εb = 0,0035 на сжатой грани или εs = 0,025 в растянутой арматуре (СП 63.13330.2018, п. 8.1.20–8.1.30).',
         'Диаграммы материалов — как в модуле проверки: бетон трёхлинейный (σb1 = 0,6Rb, εb0 = 0,002, εb2 = 0,0035) или двухлинейный (εb1,red = 0,0015); арматура двухлинейная (±Rs, Rsc), εs2 = 0,025; растянутый бетон не учитывается.',
         'Если момент может быть воспринят одним растянутым армированием, принимается A’s = 0; иначе подбирается двойное армирование с минимальной суммой As + A’s при положении нейтральной оси, обеспечивающем работу верхней арматуры на сжатие.',
-        'Рекомендуемые стержни — минимальная по площади комбинация nØd по ГОСТ 34028-2016 (n ≤ 20), перекрывающая требуемую площадь и размещаемая в один ряд по ширине b: защитный слой сбоку не менее 20 мм и не менее d (СП 63.13330.2018, табл. 10.1, п. 10.3.2); расстояние в свету между стержнями не менее наибольшего диаметра и не менее 25 мм для нижней арматуры, 30 мм — для верхней (п. 10.3.5). Если размещение невозможно, вместо числа и диаметров выводится «невозможно».',
+        'Рекомендуемые стержни — минимальная по площади комбинация nØd по ГОСТ 34028-2016 (n ≤ 20), перекрывающая требуемую площадь; окончательное армирование проверяйте в модуле «Прочность нормальных сечений по НДМ при чистом изгибе (проверка)».',
         'Сверка с пособием к СП 63.13330: пример 2 (В15, 300×600, a = 40, M = 200 кН·м, A400) — As ≈ 1205 мм² (пособие 1195 мм²); пример 4 (В15, 300×800, a = 50, a’ = 30, M = 780 кН·м) — суммарная площадь ≈ 4709 мм² (пособие 3782 + 870 = 4652 мм²; НДМ иначе распределяет её между As и A’s).',
         'Единицы: момент — тс·м (1 тс = 9,80665 кН), прочности — МПа, размеры — мм, площади арматуры — см² и мм².',
       ],
