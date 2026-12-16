@@ -36,7 +36,7 @@ const N_PER_MM_PER_TON_PER_M = 9.80665;
 export const N_MM_PER_KGS_CM = 1 / 0.980665;
 
 /** Бетон: Rb и Rbt, МПа — табл. 6.8 СП 63.13330. */
-const CONCRETE: Readonly<Record<string, { readonly rb: number; readonly rbt: number }>> = {
+export const CONCRETE: Readonly<Record<string, { readonly rb: number; readonly rbt: number }>> = {
   B15: { rb: 8.5, rbt: 0.75 },
   B20: { rb: 11.5, rbt: 0.9 },
   B25: { rb: 14.5, rbt: 1.05 },
@@ -58,7 +58,7 @@ const RS: Readonly<Record<string, number>> = {
 };
 
 /** Поперечная арматура: Rsw, МПа — табл. 6.14 СП 63.13330. */
-const RSW: Readonly<Record<string, number>> = {
+export const RSW: Readonly<Record<string, number>> = {
   A240: 170,
   A400: 280,
   A500: 300,

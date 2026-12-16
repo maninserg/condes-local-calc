@@ -42,12 +42,12 @@ export interface ShearDiagramData {
   readonly nsw: number;
   /** Площадь хомутов Asw, см². */
   readonly aswCm2: number;
-  /** Диаметр продольной арматуры, мм. */
-  readonly ds: number;
-  /** Количество стержней продольной арматуры. */
-  readonly ns: number;
-  /** Площадь продольной арматуры As, см². */
-  readonly aslCm2: number;
+  /** Диаметр продольной арматуры, мм (необязательно для подбора). */
+  readonly ds?: number;
+  /** Количество стержней продольной арматуры (необязательно). */
+  readonly ns?: number;
+  /** Площадь продольной арматуры As, см² (необязательно). */
+  readonly aslCm2?: number;
   /** Равномерная нагрузка q1, тс/м. */
   readonly q1Tm: number;
   /** Поперечная сила на опоре Qmax, тс. */
@@ -99,16 +99,18 @@ export function renderShearDiagram(d: ShearDiagramData): string {
     );
   }
 
-  // --- продольная растянутая арматура ---
+  // --- продольная растянутая арматура (если задана) ---
   const yBar = BOT - d.a * ((BOT - TOP) / d.h);
-  parts.push(
-    `<line x1="${X0 + 6}" y1="${yBar.toFixed(1)}" x2="${X1 - 6}" y2="${yBar.toFixed(1)}" stroke="${INK}" stroke-width="3"/>`,
-  );
-  parts.push(
-    `<circle cx="${X0 + 18}" cy="${yBar.toFixed(1)}" r="4" fill="${INK}"/>` +
-      `<circle cx="${X1 - 18}" cy="${yBar.toFixed(1)}" r="4" fill="${INK}"/>`,
-  );
-  text(X1 - 26, yBar - 10, `As = ${d.ns}Ø${fmtNumber(d.ds, 0)}, ${fmtNumber(d.aslCm2, 3)} см²`, 'end', INK, 10);
+  if (d.ds !== undefined && d.ns !== undefined && d.aslCm2 !== undefined) {
+    parts.push(
+      `<line x1="${X0 + 6}" y1="${yBar.toFixed(1)}" x2="${X1 - 6}" y2="${yBar.toFixed(1)}" stroke="${INK}" stroke-width="3"/>`,
+    );
+    parts.push(
+      `<circle cx="${X0 + 18}" cy="${yBar.toFixed(1)}" r="4" fill="${INK}"/>` +
+        `<circle cx="${X1 - 18}" cy="${yBar.toFixed(1)}" r="4" fill="${INK}"/>`,
+    );
+    text(X1 - 26, yBar - 10, `As = ${d.ns}Ø${fmtNumber(d.ds, 0)}, ${fmtNumber(d.aslCm2, 3)} см²`, 'end', INK, 10);
+  }
 
   // --- наклонное сечение ---
   const cx0 = X0 + 46;
@@ -160,14 +162,11 @@ export function renderShearDiagram(d: ShearDiagramData): string {
     '#0b7f97',
     10,
   );
-  text(
-    X0 - 24,
-    capY + 16,
-    `продольная арматура: As = ${d.ns}Ø${fmtNumber(d.ds, 0)}, ${fmtNumber(d.aslCm2, 3)} см² · сечение b = ${fmtNumber(d.b, 0)} мм`,
-    'start',
-    MUTED,
-    10,
-  );
+  const longLabel =
+    d.ds !== undefined && d.ns !== undefined && d.aslCm2 !== undefined
+      ? `продольная арматура: As = ${d.ns}Ø${fmtNumber(d.ds, 0)}, ${fmtNumber(d.aslCm2, 3)} см² · сечение b = ${fmtNumber(d.b, 0)} мм`
+      : `сечение b = ${fmtNumber(d.b, 0)} мм · h = ${fmtNumber(d.h, 0)} мм`;
+  text(X0 - 24, capY + 16, longLabel, 'start', MUTED, 10);
 
   return (
     `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Схема к расчёту наклонного сечения" xmlns="http://www.w3.org/2000/svg">` +

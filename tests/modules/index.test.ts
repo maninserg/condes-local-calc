@@ -27,6 +27,7 @@ describe('createRegistry', () => {
       'ndm-bending',
       'ndm-selection',
       'shear',
+      'shear-selection',
       'deflection',
     ]);
     expect(registry.modulesOf('sm').map((module) => module.id)).toEqual(['beam-forces']);
@@ -42,7 +43,7 @@ describe('createRegistry', () => {
 
     expect(registry.size).toBe(before + 1);
     expect(registry.module('sample')?.title).toBe('Тестовый расчёт');
-    expect(registry.modulesOf('rc')).toHaveLength(7);
+    expect(registry.modulesOf('rc')).toHaveLength(8);
   });
 
   it('возвращает новый реестр при каждом вызове', () => {
@@ -60,7 +61,7 @@ describe('createRegistry', () => {
 
 describe('MODULES', () => {
   it('содержит модуль размазывания арматуры', () => {
-    expect(MODULES.map((module) => module.id)).toEqual(['rebar-smear', 'anchorage', 'ndm-bending', 'ndm-selection', 'shear', 'deflection', 'beam-forces', 'floor-loads']);
+    expect(MODULES.map((module) => module.id)).toEqual(['rebar-smear', 'anchorage', 'ndm-bending', 'ndm-selection', 'shear', 'shear-selection', 'deflection', 'beam-forces', 'floor-loads']);
   });
 
   it('у каждого модуля есть раздел из оглавления', () => {
