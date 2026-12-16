@@ -256,7 +256,7 @@ function failure(message: string): CalcResult {
 export const shear: CalcModule = {
   id: 'shear',
   sectionId: 'rc',
-  title: 'Прочность наклонного сечения (поперечная сила)',
+  title: 'Прочность наклонного сечения (проверка)',
   subtitle: 'Модель наклонных сечений: полоса между трещинами и наклонное сечение с хомутами',
   standard: 'СП 63.13330.2018, п. 8.1.31–8.1.34',
   description:
