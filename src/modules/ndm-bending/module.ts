@@ -26,7 +26,7 @@ import { BAR_SIZES, barsAreaCm2 } from '../../core/rebar-sortament';
 import type { CalcModule, CalcResult, ParamValues, ResultGroup } from '../../core/types';
 
 /** Предельная деформация сжатого бетона εb2 (кратковременное нагружение). */
-const EB2 = 0.0035;
+export const EB2 = 0.0035;
 
 /** Деформация, при которой бетон достигает Rb (точка 2 диаграммы). */
 const EB0 = 0.002;
@@ -38,7 +38,7 @@ const SB1_RATIO = 0.6;
 const EB1_RED = 0.0015;
 
 /** Предельная деформация арматуры εs2. */
-const ES2 = 0.025;
+export const ES2 = 0.025;
 
 /** Вид диаграммы сжатия бетона. */
 export type ConcreteDiagram = 'three' | 'two';
@@ -55,7 +55,7 @@ function knmToTm(value: number): number {
 const LAYERS = 200;
 
 /** Бетон: Rb (МПа), Eb (МПа) — табл. 6.8, 6.10 СП 63.13330. */
-const CONCRETE: Readonly<Record<string, { readonly rb: number; readonly eb: number }>> = {
+export const CONCRETE: Readonly<Record<string, { readonly rb: number; readonly eb: number }>> = {
   B15: { rb: 8.5, eb: 24000 },
   B20: { rb: 11.5, eb: 27500 },
   B25: { rb: 14.5, eb: 30000 },
@@ -69,7 +69,7 @@ const CONCRETE: Readonly<Record<string, { readonly rb: number; readonly eb: numb
 };
 
 /** Арматура: Rs = Rsc (МПа), Es = 2·10⁵ МПа — табл. 6.14 СП 63.13330. */
-const REBAR: Readonly<Record<string, { readonly rs: number; readonly es: number }>> = {
+export const REBAR: Readonly<Record<string, { readonly rs: number; readonly es: number }>> = {
   A240: { rs: 215, es: 200000 },
   A400: { rs: 350, es: 200000 },
   A500: { rs: 435, es: 200000 },
