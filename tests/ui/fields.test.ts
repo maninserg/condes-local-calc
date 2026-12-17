@@ -205,7 +205,7 @@ describe('поле файла', () => {
     expect(input).not.toBeNull();
     expect(input?.accept).toContain('.dxf');
     expect(memo?.textContent).toBe('Памятка по созданию DXF');
-    expect(memo?.getAttribute('href')).toBe('./dxf-memo.html');
+    expect(memo?.getAttribute('href')).toBe('./dxf-memo.html?v=2');
     expect(field.element.querySelector('.file-field__name')?.textContent).toBe('Файл не выбран');
     expect(field.read()).toBe('');
   });
