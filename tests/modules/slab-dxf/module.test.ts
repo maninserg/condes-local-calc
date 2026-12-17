@@ -1,7 +1,7 @@
 /**
  * Тесты модуля «Плита перекрытия по DXF: МКЭ и подбор арматуры».
  *
- * Тестовая плита — tests/fixtures/slab/Плита.dxf (16×8 м, два отверстия,
+ * Тестовая плита — public/sample-slab.dxf (16×8 м, два отверстия,
  * 6 колонн, 8 пилонов, стена, нагрузки LOAD_0.5 и LOAD_1.5).
  */
 
@@ -15,7 +15,7 @@ import { slabDxf } from '../../../src/modules/slab-dxf/module';
 import type { FeaCell } from '../../../src/modules/slab-dxf/fea';
 import type { ParamValues, ResultRow } from '../../../src/core/types';
 
-const DXF = readFileSync(resolve(process.cwd(), 'tests/fixtures/slab/Плита.dxf'), 'utf8');
+const DXF = readFileSync(resolve(process.cwd(), 'public/sample-slab.dxf'), 'utf8');
 
 const resultCache = new WeakMap<ParamValues, ReturnType<typeof slabDxf.compute>>();
 
