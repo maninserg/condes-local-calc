@@ -1,7 +1,7 @@
 /**
  * Тесты модуля «Плита перекрытия по DXF: МКЭ и подбор арматуры».
  *
- * Тестовая плита — public/sample-slab.dxf (16×8 м, два отверстия,
+ * Тестовая плита — public/slab.dxf (из My_apps/slab.dxf, два отверстия,
  * 6 колонн, 8 пилонов, стена, нагрузки LOAD_0.5 и LOAD_1.5).
  */
 
@@ -15,7 +15,7 @@ import { slabDxf } from '../../../src/modules/slab-dxf/module';
 import type { FeaCell } from '../../../src/modules/slab-dxf/fea';
 import type { ParamValues, ResultRow } from '../../../src/core/types';
 
-const DXF = readFileSync(resolve(process.cwd(), 'public/sample-slab.dxf'), 'utf8');
+const DXF = readFileSync(resolve(process.cwd(), 'public/slab.dxf'), 'utf8');
 
 const resultCache = new WeakMap<ParamValues, ReturnType<typeof slabDxf.compute>>();
 
@@ -64,15 +64,15 @@ describe('парсер DXF и слои нагрузок', () => {
     expect(error).toBeUndefined();
     expect(model).toBeDefined();
     if (!model) return;
-    expect(model.slab.areaM2).toBeCloseTo(108, 3);
-    expect(model.netAreaM2).toBeCloseTo(106.5, 3);
+    expect(model.slab.areaM2).toBeCloseTo(109.64, 2);
+    expect(model.netAreaM2).toBeCloseTo(108.14, 2);
     expect(model.openings).toHaveLength(2);
     expect(model.columns).toHaveLength(6);
     expect(model.pylons).toHaveLength(8);
     expect(model.walls).toHaveLength(1);
     expect(model.loads).toHaveLength(2);
     expect(model.loads.map((l) => l.qDesign).sort()).toEqual([0.5, 1.5]);
-    expect(model.warnings.join(' ')).toContain('обрезается по контуру');
+    expect(model.warnings).toHaveLength(0);
   });
 
   it('понимает формат LOAD_P/D/V_<qрасч>-<γf> и старый LOAD_<q>', () => {
@@ -111,7 +111,7 @@ describe('полный расчёт тестовой плиты', () => {
 
   it('расчёт выполняется, геометрия и равновесие сходятся', () => {
     expect(result.ok).toBe(true);
-    expect(rowNumber('Чистая площадь плиты', v)).toBeCloseTo(106.5, 1);
+    expect(rowNumber('Чистая площадь плиты', v)).toBeCloseTo(108.14, 1);
     expect(rowNumber('Колонн', v)).toBe(6);
     expect(rowNumber('Пилонов', v)).toBe(8);
     expect(rowNumber('Узлов сетки', v)).toBeGreaterThan(500);
@@ -119,24 +119,24 @@ describe('полный расчёт тестовой плиты', () => {
     expect(rowNumber('Сумма реакций', v)).toBeCloseTo(rowNumber('Суммарная нагрузка', v), 1);
   });
 
-  it('прогибы считаются при E = 0,2·Eb (максимум ≈ 2,13 мм)', () => {
-    expect(rowNumber('Максимальный прогиб w', v)).toBeCloseTo(2.13, 1);
+  it('прогибы считаются при E = 0,2·Eb (максимум ≈ 2,02 мм)', () => {
+    expect(rowNumber('Максимальный прогиб w', v)).toBeCloseTo(2.02, 1);
     expect(rowNumber('Минимальный прогиб', v)).toBeCloseTo(-0.45, 1);
   });
 
   it('моменты выводятся в тс·м/м с ожидаемыми экстремумами', () => {
     expect(row('Mx max', v)?.unit).toBe('тс·м/м');
-    expect(rowNumber('Mx max', v)).toBeCloseTo(0.661, 2);
-    expect(rowNumber('Mx min', v)).toBeCloseTo(-1.495, 2);
-    expect(rowNumber('My max', v)).toBeCloseTo(0.544, 2);
-    expect(rowNumber('My min', v)).toBeCloseTo(-1.277, 2);
+    expect(rowNumber('Mx max', v)).toBeCloseTo(0.592, 2);
+    expect(rowNumber('Mx min', v)).toBeCloseTo(-1.494, 2);
+    expect(rowNumber('My max', v)).toBeCloseTo(0.545, 2);
+    expect(rowNumber('My min', v)).toBeCloseTo(-1.276, 2);
   });
 
   it('подбор по предельным усилиям даёт ожидаемые площади и рекомендации', () => {
-    expect(rowNumber('As снизу по X', v)).toBeCloseTo(0.868, 2);
-    expect(rowNumber('As снизу по Y', v)).toBeCloseTo(0.714, 2);
-    expect(rowNumber("A's сверху по X", v)).toBeCloseTo(1.982, 2);
-    expect(rowNumber("A's сверху по Y", v)).toBeCloseTo(1.689, 2);
+    expect(rowNumber('As снизу по X', v)).toBeCloseTo(0.777, 2);
+    expect(rowNumber('As снизу по Y', v)).toBeCloseTo(0.715, 2);
+    expect(rowNumber("A's сверху по X", v)).toBeCloseTo(1.981, 2);
+    expect(rowNumber("A's сверху по Y", v)).toBeCloseTo(1.688, 2);
     expect(String(row("A's сверху по X", v)?.formula)).toContain('реком.');
   });
 
@@ -154,7 +154,7 @@ describe('полный расчёт тестовой плиты', () => {
     const vNdm = values({ method: 'ndm' });
     const r = calc(vNdm);
     expect(r.ok).toBe(true);
-    expect(rowNumber("A's сверху по X", vNdm)).toBeCloseTo(2.0, 1);
+    expect(rowNumber("A's сверху по X", vNdm)).toBeCloseTo(1.994, 2);
     expect(rowNumber("A's сверху по Y", vNdm)).toBeCloseTo(1.7, 1);
   });
 
