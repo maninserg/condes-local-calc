@@ -942,6 +942,79 @@ a {
   margin-top: 2px;
 }
 
+/* ---------- дополнительный блок под кнопкой «Рассчитать» ---------- */
+
+.calc-extra {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+
+.calc-extra__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.calc-extra__checkbox {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.calc-extra__body {
+  margin-top: 10px;
+}
+
+.calc-extra__body[hidden] {
+  display: none;
+}
+
+.calc-extra__group {
+  margin-bottom: 10px;
+}
+
+.calc-extra__group-title {
+  margin-bottom: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.calc-extra__fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.calc-extra__fields .field {
+  margin-bottom: 0;
+}
+
+.calc-extra__summary {
+  display: block;
+  margin-top: 5px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--accent-dark);
+}
+
+.calc-extra__draw {
+  width: 100%;
+  margin-top: 2px;
+}
+
+.calc-extra__error {
+  margin: 10px 0 0;
+}
+
 
 .button:disabled,
 .button--disabled {

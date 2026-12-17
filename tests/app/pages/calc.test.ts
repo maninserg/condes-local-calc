@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderCalcPage } from '../../../src/app/pages/calc';
+import type { CalcModule, ExtraValues, ParamValues } from '../../../src/core/types';
 import { sampleModule } from '../../fixtures/sample-module';
 import { rebarSmear } from '../../../src/modules/rebar-smear/module';
 import { ndmBending } from '../../../src/modules/ndm-bending/module';
@@ -290,6 +291,144 @@ describe('renderCalcPage: производные поля площадей в Н
     vi.advanceTimersByTime(200);
 
     expect(topArea?.value).toBe('2.262');
+  });
+});
+
+describe('renderCalcPage: блок «Дополнительное армирование»', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function makeExtraModule(): {
+    module: CalcModule;
+    calls: { values: ParamValues; extra: ExtraValues }[];
+    computeCalls: () => number;
+  } {
+    const calls: { values: ParamValues; extra: ExtraValues }[] = [];
+    let computeCount = 0;
+    const module: CalcModule = {
+      ...sampleModule,
+      id: 'extra-demo',
+      manualCompute: true,
+      compute(values) {
+        computeCount += 1;
+        return sampleModule.compute(values);
+      },
+      extra: {
+        label: 'Дополнительное армирование',
+        actionLabel: 'Отрисовать',
+        groups: ['g1', 'g2', 'g3', 'g4'].map((id, index) => ({
+          id,
+          label: `План ${index + 1}`,
+          params: [
+            {
+              id: 'd',
+              label: 'Диаметр d',
+              kind: 'select',
+              default: '10',
+              options: [
+                { value: '10', label: 'Ø10' },
+                { value: '12', label: 'Ø12' },
+              ],
+            },
+            {
+              id: 'spacing',
+              label: 'Шаг s',
+              kind: 'select',
+              default: '200',
+              options: [
+                { value: '200', label: '200' },
+                { value: '300', label: '300' },
+              ],
+            },
+          ],
+          summary: (v: ParamValues) => `Ø${String(v.d)} шаг ${String(v.spacing)}`,
+        })),
+      },
+      extraFigures(values, extra) {
+        calls.push({ values, extra });
+        return [1, 2, 3, 4].map((n) => ({
+          title: `Доп. вид ${n}`,
+          placement: 'after' as const,
+          svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
+        }));
+      },
+    };
+    return { module, calls, computeCalls: () => computeCount };
+  }
+
+  it('ставит блок между «Рассчитать» и «Подробный отчёт», раскрывает чекбоксом четыре плана', () => {
+    const { module } = makeExtraModule();
+    const page = renderCalcPage({ module });
+    const panel = page.querySelector('.panel--input');
+    const classes = [...(panel?.children ?? [])].map((el) => el.className);
+    const runIndex = classes.findIndex((name) => name.includes('calc-run'));
+    const extraIndex = classes.findIndex((name) => name.includes('calc-extra'));
+    const toolbarIndex = classes.findIndex((name) => name.includes('toolbar'));
+    expect(runIndex).toBeGreaterThanOrEqual(0);
+    expect(extraIndex).toBeGreaterThan(runIndex);
+    expect(toolbarIndex).toBeGreaterThan(extraIndex);
+
+    const checkbox = page.querySelector<HTMLInputElement>('.calc-extra__checkbox');
+    const body = page.querySelector<HTMLElement>('.calc-extra__body');
+    expect(checkbox).not.toBeNull();
+    expect(page.querySelector('.calc-extra__toggle')?.textContent).toContain('Дополнительное армирование');
+    expect(body?.hidden).toBe(true);
+
+    if (checkbox) {
+      checkbox.checked = true;
+      checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    expect(body?.hidden).toBe(false);
+    expect(page.querySelectorAll('.calc-extra__group')).toHaveLength(4);
+    expect(page.querySelectorAll('.calc-extra__group select')).toHaveLength(8);
+    expect(page.querySelector('.calc-extra__summary')?.textContent).toBe('Ø10 шаг 200');
+    const draw = page.querySelector<HTMLButtonElement>('.calc-extra__draw');
+    expect(draw?.textContent).toBe('Отрисовать');
+    expect(draw?.disabled).toBe(true);
+  });
+
+  it('после «Рассчитать» и «Отрисовать» добавляет четыре вида в результаты без пересчёта', () => {
+    const { module, calls, computeCalls } = makeExtraModule();
+    const page = renderCalcPage({ module });
+    const checkbox = page.querySelector<HTMLInputElement>('.calc-extra__checkbox');
+    if (checkbox) {
+      checkbox.checked = true;
+      checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    const draw = page.querySelector<HTMLButtonElement>('.calc-extra__draw');
+    expect(draw?.disabled).toBe(true);
+
+    page.querySelector<HTMLButtonElement>('.calc-run')?.click();
+    vi.advanceTimersByTime(50);
+    expect(computeCalls()).toBe(1);
+    expect(draw?.disabled).toBe(false);
+
+    draw?.click();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.extra.g1).toEqual({ d: '10', spacing: '200' });
+    expect(computeCalls()).toBe(1);
+    const titles = [...page.querySelectorAll('.results .figure__title')].map((el) => el.textContent);
+    expect(titles).toEqual(['Доп. вид 1', 'Доп. вид 2', 'Доп. вид 3', 'Доп. вид 4']);
+
+    // Меняем шаг второго плана: пересчёт основного расчёта не запускается.
+    const spacing = page.querySelector<HTMLSelectElement>('#extra-extra-demo-g2-param-spacing');
+    if (spacing) {
+      spacing.value = '300';
+      spacing.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    expect(page.querySelectorAll('.calc-extra__summary')[1]?.textContent).toBe('Ø10 шаг 300');
+    draw?.click();
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.extra.g2).toEqual({ d: '10', spacing: '300' });
+    expect(calls[1]?.extra.g1).toEqual({ d: '10', spacing: '200' });
+    expect(computeCalls()).toBe(1);
+    expect(page.querySelectorAll('.results .figure')).toHaveLength(4);
+    expect(page.querySelector('.results__status')?.textContent).toContain('Расчёт выполнен');
   });
 });
 

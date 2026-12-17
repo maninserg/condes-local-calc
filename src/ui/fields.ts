@@ -42,8 +42,9 @@ export interface FieldsControl {
  * Создаёт поле ввода по описанию параметра.
  * @param def описание параметра
  * @param initial начальное значение, по умолчанию — из описания
+ * @param idPrefix префикс HTML-идентификаторов (для повторяющихся групп полей)
  */
-export function createField(def: ParamDef, initial?: ParamValue): FieldControl {
+export function createField(def: ParamDef, initial?: ParamValue, idPrefix = ''): FieldControl {
   const wrapper = document.createElement('div');
   wrapper.className = 'field';
   wrapper.dataset.paramId = def.id;
@@ -69,12 +70,13 @@ export function createField(def: ParamDef, initial?: ParamValue): FieldControl {
     : layers
       ? layers.element
       : buildControl(def, value);
+  const controlId = `${idPrefix}param-${def.id}`;
   if (file) {
-    file.input.id = `param-${def.id}`;
-    label.htmlFor = file.input.id;
+    file.input.id = controlId;
+    label.htmlFor = controlId;
   } else {
-    control.id = `param-${def.id}`;
-    label.htmlFor = control.id;
+    control.id = controlId;
+    label.htmlFor = controlId;
   }
 
   if (def.derived) {
@@ -152,16 +154,18 @@ export function createField(def: ParamDef, initial?: ParamValue): FieldControl {
  * Строит группу полей по описаниям модуля.
  * @param params описания параметров в порядке вывода
  * @param values текущие значения (для восстановления после перехода)
+ * @param idPrefix префикс HTML-идентификаторов (для повторяющихся групп полей)
  */
 export function createFields(
   params: readonly ParamDef[],
   values?: ParamValues,
+  idPrefix = '',
 ): FieldsControl {
   const element = document.createElement('div');
   const controls = new Map<string, FieldControl>();
 
   for (const def of params) {
-    const control = createField(def, values?.[def.id]);
+    const control = createField(def, values?.[def.id], idPrefix);
     controls.set(def.id, control);
     element.append(control.element);
   }

@@ -6,9 +6,9 @@
  */
 
 import { debounce } from '../../core/debounce';
-import type { CalcModule, ParamValues, ResultFigure } from '../../core/types';
+import type { CalcModule, CalcResult, ExtraValues, ParamValues, ResultFigure } from '../../core/types';
 import { issueIndex, validateValues } from '../../core/validate';
-import { createFields } from '../../ui/fields';
+import { createFields, type FieldsControl } from '../../ui/fields';
 import { renderFigure, renderResults } from '../../ui/results';
 import { saveValues } from '../state';
 import { routeToHash } from '../router';
@@ -89,6 +89,90 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
   runButton.textContent = 'Рассчитать';
   if (!isManual) runButton.hidden = true;
 
+  // Дополнительный блок под кнопкой «Рассчитать»: раскрывается чекбоксом,
+  // строится по описанию module.extra (для плиты — четыре плана армирования).
+  const extraDef = module.extra;
+  const extraGroups: { id: string; fields: FieldsControl; summary: HTMLElement | null }[] = [];
+  let extraBlock: HTMLElement | null = null;
+  let drawButton: HTMLButtonElement | null = null;
+  let extraError: HTMLElement | null = null;
+
+  const readExtra = (): ExtraValues => {
+    const result: ExtraValues = {};
+    for (const group of extraGroups) result[group.id] = group.fields.read();
+    return result;
+  };
+
+  const updateExtraSummaries = (): void => {
+    for (const group of extraGroups) {
+      if (!group.summary) continue;
+      const def = extraDef?.groups.find((g) => g.id === group.id);
+      group.summary.textContent = def?.summary ? def.summary(group.fields.read()) : '';
+    }
+  };
+
+  if (extraDef) {
+    extraBlock = document.createElement('div');
+    extraBlock.className = 'calc-extra';
+
+    const toggleLabel = document.createElement('label');
+    toggleLabel.className = 'calc-extra__toggle';
+    const toggle = document.createElement('input');
+    toggle.type = 'checkbox';
+    toggle.className = 'calc-extra__checkbox';
+    toggle.id = `extra-${module.id}`;
+    const toggleText = document.createElement('span');
+    toggleText.textContent = extraDef.label;
+    toggleLabel.append(toggle, toggleText);
+
+    const body = document.createElement('div');
+    body.className = 'calc-extra__body';
+    body.hidden = true;
+
+    for (const group of extraDef.groups) {
+      const groupEl = document.createElement('div');
+      groupEl.className = 'calc-extra__group';
+      groupEl.dataset.extraGroup = group.id;
+      const groupTitle = document.createElement('div');
+      groupTitle.className = 'calc-extra__group-title';
+      groupTitle.textContent = group.label;
+      const groupFields = createFields(group.params, undefined, `extra-${module.id}-${group.id}-`);
+      groupFields.element.classList.add('calc-extra__fields');
+      let summary: HTMLElement | null = null;
+      if (group.summary) {
+        summary = document.createElement('span');
+        summary.className = 'calc-extra__summary';
+        groupEl.append(groupTitle, groupFields.element, summary);
+      } else {
+        groupEl.append(groupTitle, groupFields.element);
+      }
+      body.append(groupEl);
+      extraGroups.push({ id: group.id, fields: groupFields, summary });
+    }
+
+    drawButton = document.createElement('button');
+    drawButton.type = 'button';
+    drawButton.className = 'button calc-extra__draw';
+    drawButton.textContent = extraDef.actionLabel;
+    drawButton.disabled = true;
+
+    extraError = document.createElement('p');
+    extraError.className = 'notice notice--error calc-extra__error';
+    extraError.hidden = true;
+
+    body.append(drawButton, extraError);
+    updateExtraSummaries();
+
+    toggle.addEventListener('change', () => {
+      body.hidden = !toggle.checked;
+      if (toggle.checked) updateExtraSummaries();
+    });
+    body.addEventListener('input', updateExtraSummaries);
+    body.addEventListener('change', updateExtraSummaries);
+
+    extraBlock.append(toggleLabel, body);
+  }
+
   const toolbar = document.createElement('div');
   toolbar.className = 'toolbar';
 
@@ -105,7 +189,9 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
   hint.textContent = 'Печать и сохранение в PDF — на странице отчёта';
 
   toolbar.append(reportLink, hint);
-  inputPanel.append(inputTitle, fields.element, runButton, toolbar);
+  inputPanel.append(inputTitle, fields.element, runButton);
+  if (extraBlock) inputPanel.append(extraBlock);
+  inputPanel.append(toolbar);
 
   const resultsPanel = document.createElement('section');
   resultsPanel.className = 'panel';
@@ -129,6 +215,30 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
   layout.append(inputPanel, resultsPanel);
   root.append(head, layout);
 
+  let lastResult: CalcResult | null = null;
+  let lastValues: ParamValues | null = null;
+  let extraFigures: readonly ResultFigure[] = [];
+
+  const resetExtra = (): void => {
+    lastResult = null;
+    lastValues = null;
+    extraFigures = [];
+    if (drawButton) drawButton.disabled = true;
+    if (extraError) {
+      extraError.hidden = true;
+      extraError.textContent = '';
+    }
+  };
+
+  const renderResultHost = (): void => {
+    if (!lastResult) return;
+    const figures =
+      extraFigures.length > 0
+        ? [...(lastResult.figures ?? []), ...extraFigures]
+        : lastResult.figures;
+    host.replaceChildren(renderResults({ ...lastResult, figures }, { skipTop: true }));
+  };
+
   const setStatus = (text: string, busy: boolean): void => {
     status.replaceChildren();
     const dot = document.createElement('span');
@@ -137,6 +247,7 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
   };
 
   const showError = (text: string): void => {
+    resetExtra();
     const notice = document.createElement('p');
     notice.className = 'notice notice--error';
     notice.textContent = text;
@@ -169,6 +280,7 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
     fields.setErrors(issueIndex(validation));
 
     if (!validation.valid) {
+      resetExtra();
       topHost.replaceChildren();
       const box = document.createElement('div');
       for (const issue of validation.issues) {
@@ -185,7 +297,20 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
     try {
       const result = module.compute(values);
       renderTop(result.figures ?? []);
-      host.replaceChildren(renderResults(result, { skipTop: true }));
+      if (result.ok) {
+        lastResult = result;
+        lastValues = values;
+        extraFigures = [];
+        if (drawButton) drawButton.disabled = false;
+        if (extraError) {
+          extraError.hidden = true;
+          extraError.textContent = '';
+        }
+        renderResultHost();
+      } else {
+        resetExtra();
+        host.replaceChildren(renderResults(result, { skipTop: true }));
+      }
       setStatus(
         result.warnings.length > 0 ? 'Расчёт выполнен с замечаниями' : 'Расчёт выполнен',
         false,
@@ -211,10 +336,45 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
 
   const setBusy = (busy: boolean): void => {
     runButton.disabled = busy;
+    if (drawButton) drawButton.disabled = busy || lastResult === null;
     reportLink.classList.toggle('button--disabled', busy);
     if (busy) reportLink.setAttribute('aria-disabled', 'true');
     else reportLink.removeAttribute('aria-disabled');
   };
+
+  if (drawButton && extraDef) {
+    drawButton.addEventListener('click', () => {
+      if (extraError) {
+        extraError.hidden = true;
+        extraError.textContent = '';
+      }
+      if (!lastResult || !lastValues) {
+        setStatus('Сначала нажмите «Рассчитать»', false);
+        return;
+      }
+      try {
+        const figures = module.extraFigures ? module.extraFigures(lastValues, readExtra()) : [];
+        extraFigures = figures.map((figure) => ({
+          ...figure,
+          placement: figure.placement ?? 'after',
+        }));
+        renderResultHost();
+        setStatus(
+          lastResult.warnings.length > 0 ? 'Расчёт выполнен с замечаниями' : 'Расчёт выполнен',
+          false,
+        );
+      } catch (error) {
+        const message = `Не удалось отрисовать дополнительное армирование: ${
+          error instanceof Error ? error.message : String(error)
+        }`;
+        if (extraError) {
+          extraError.hidden = false;
+          extraError.textContent = message;
+        }
+        setStatus('Ошибка построения дополнительного армирования', false);
+      }
+    });
+  }
 
   if (isManual) {
     runButton.addEventListener('click', () => {

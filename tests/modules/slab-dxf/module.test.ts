@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { designSlabCells, recommendMesh } from '../../../src/modules/slab-dxf/design';
+import { designSlabCells, providedRebarAreaCm2, recommendMesh } from '../../../src/modules/slab-dxf/design';
 import { parseLoadLayer, parseSlabDxf } from '../../../src/modules/slab-dxf/dxf';
 import { plateFeSelfTest } from '../../../src/modules/slab-dxf/fea';
 import { slabDxf } from '../../../src/modules/slab-dxf/module';
@@ -226,5 +226,73 @@ describe('подбор арматуры и рекомендации', () => {
     expect(slabDxf.compute(values({ rebar: 'A999' })).ok).toBe(false);
     expect(slabDxf.compute(values({ method: 'idk' })).ok).toBe(false);
     expect(slabDxf.compute(values({ meshStep: 50 })).ok).toBe(false);
+  });
+});
+
+describe('дополнительное армирование с отсечённой шкалой', () => {
+  const countCells = (svg: string): number => (svg.match(/stroke-width="0\.35"/g) ?? []).length;
+
+  it('providedRebarAreaCm2 считает площадь сетки на 1 м', () => {
+    expect(providedRebarAreaCm2(12, 200)).toBeCloseTo(5.655, 3);
+    expect(providedRebarAreaCm2(10, 100)).toBeCloseTo(7.85, 2);
+    expect(Number.isNaN(providedRebarAreaCm2(99, 200))).toBe(true);
+    expect(Number.isNaN(providedRebarAreaCm2(12, 0))).toBe(true);
+  });
+
+  it('описывает блок и четыре плана армирования с диаметром и шагом', () => {
+    expect(slabDxf.extra?.label).toBe('Дополнительное армирование');
+    expect(slabDxf.extra?.actionLabel).toBe('Отрисовать');
+    const groups = slabDxf.extra?.groups ?? [];
+    expect(groups.map((g) => g.id)).toEqual(['asBottomX', 'asBottomY', 'asTopX', 'asTopY']);
+    for (const group of groups) {
+      expect(group.params.map((p) => p.id)).toEqual(['d', 'spacing']);
+      expect(group.params.every((p) => p.kind === 'select')).toBe(true);
+      expect(group.summary?.({ d: '12', spacing: '200' })).toContain('5,66');
+    }
+  });
+
+  it('строит четыре вида; клетки ниже границы не рисуются, шкала отсечена снизу', () => {
+    const v = values();
+    calc(v);
+    const low: Record<string, Record<string, string>> = {};
+    for (const id of ['asBottomX', 'asBottomY', 'asTopX', 'asTopY']) {
+      low[id] = { d: '6', spacing: '300' };
+    }
+    const figures = slabDxf.extraFigures?.(v, low) ?? [];
+    expect(figures).toHaveLength(4);
+    expect(figures.every((f) => f.placement === 'after')).toBe(true);
+    expect(figures.every((f) => f.title.startsWith('Дополнительное армирование'))).toBe(true);
+    // Ø6 шаг 300 = 0,943 см²/м: снизу по Y максимум 0,784 — ниже границы, вид пустой.
+    expect(countCells(figures[0]?.svg ?? '')).toBeGreaterThan(0);
+    expect(countCells(figures[1]?.svg ?? '')).toBe(0);
+    expect(figures[1]?.svg).toContain('Дополнительное армирование не требуется');
+    expect(countCells(figures[2]?.svg ?? '')).toBeGreaterThan(0);
+    expect(countCells(figures[3]?.svg ?? '')).toBeGreaterThan(0);
+    expect(figures[0]?.svg).toContain('шкала отсечена снизу');
+    expect(figures[0]?.svg).toContain('0,94');
+    expect(figures[0]?.svg).toContain('Ø6 шаг 300');
+  });
+
+  it('при большой заданной сетке все клетки ниже границы — виды пустые', () => {
+    const v = values();
+    calc(v);
+    const high: Record<string, Record<string, string>> = {};
+    for (const id of ['asBottomX', 'asBottomY', 'asTopX', 'asTopY']) {
+      high[id] = { d: '40', spacing: '100' };
+    }
+    const figures = slabDxf.extraFigures?.(v, high) ?? [];
+    expect(figures).toHaveLength(4);
+    for (const figure of figures) {
+      expect(countCells(figure.svg)).toBe(0);
+      expect(figure.svg).toContain('Дополнительное армирование не требуется');
+    }
+  });
+
+  it('отвергает диаметр вне сортамента', () => {
+    const v = values();
+    calc(v);
+    expect(() =>
+      slabDxf.extraFigures?.(v, { asBottomX: { d: '99', spacing: '200' } }),
+    ).toThrow(/Некорректный диаметр/);
   });
 });

@@ -262,3 +262,15 @@ export function designSlabCells(
 export function hasBarDiameter(d: number): boolean {
   return barAreaCm2(d) !== undefined;
 }
+
+/**
+ * Обеспеченная площадь арматуры на 1 м плиты при заданном диаметре и шаге.
+ * @param d диаметр стержня, мм
+ * @param spacingMm шаг стержней, мм
+ * @returns площадь, см²/м; NaN, если диаметр не из сортамента или шаг некорректен
+ */
+export function providedRebarAreaCm2(d: number, spacingMm: number): number {
+  const area = barAreaCm2(d);
+  if (area === undefined || !(spacingMm > 0)) return Number.NaN;
+  return (area * 1000) / spacingMm;
+}

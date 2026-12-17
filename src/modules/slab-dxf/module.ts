@@ -7,12 +7,30 @@
  */
 
 import { fmtNumber } from '../../core/format';
-import type { CalcModule, CalcResult, ParamValues, ResultGroup, ResultRow } from '../../core/types';
+import { BAR_SIZES } from '../../core/rebar-sortament';
+import type {
+  CalcModule,
+  CalcResult,
+  ExtraValues,
+  ParamDef,
+  ParamValues,
+  ResultFigure,
+  ResultGroup,
+  ResultRow,
+} from '../../core/types';
 import { CONCRETE, REBAR } from '../ndm-bending/module';
-import { designSlabCells } from './design';
+import { designSlabCells, providedRebarAreaCm2, type DesignResult } from './design';
 import { parseLoadLayer, parseSlabDxf, pointInPolygon, type ParsedSlabDxf } from './dxf';
-import { solveSlabFea, TF_TO_KN } from './fea';
-import { renderDeflectionMap, renderInputDiagram, renderMeshDiagram, renderMxMap, renderMyMap, renderRebarComposite } from './svg';
+import { solveSlabFea, TF_TO_KN, type FeaCell, type FeaSolution } from './fea';
+import {
+  renderDeflectionMap,
+  renderInputDiagram,
+  renderMeshDiagram,
+  renderMxMap,
+  renderMyMap,
+  renderRebarComposite,
+  renderRebarCutoffMap,
+} from './svg';
 
 function num(values: ParamValues, id: string): number {
   const raw = values[id];
@@ -40,6 +58,145 @@ function loadSumAt(
     }
     return q;
   };
+}
+
+/** Четыре плана армирования для блока дополнительного армирования. */
+const EXTRA_PLANS = [
+  { id: 'asBottomX', field: 'asBottomX', label: 'As снизу по X (Mx > 0)' },
+  { id: 'asBottomY', field: 'asBottomY', label: 'As снизу по Y (My > 0)' },
+  { id: 'asTopX', field: 'asTopX', label: "A’s сверху по X (Mx < 0)" },
+  { id: 'asTopY', field: 'asTopY', label: "A’s сверху по Y (My < 0)" },
+] as const;
+
+const EXTRA_SPACINGS = [100, 150, 200, 250, 300] as const;
+
+const DIAMETER_OPTIONS = BAR_SIZES.map((size) => ({ value: String(size.d), label: `Ø${size.d}` }));
+
+/** Поля одной группы дополнительного блока: диаметр и шаг сетки. */
+function extraParams(): readonly ParamDef[] {
+  return [
+    {
+      id: 'd',
+      label: 'Диаметр d',
+      unit: 'мм',
+      kind: 'select',
+      default: '10',
+      options: DIAMETER_OPTIONS,
+    },
+    {
+      id: 'spacing',
+      label: 'Шаг s',
+      unit: 'мм',
+      kind: 'select',
+      default: '200',
+      options: EXTRA_SPACINGS.map((s) => ({ value: String(s), label: String(s) })),
+    },
+  ];
+}
+
+/** Читает диаметр, шаг и обеспеченную площадь одного плана армирования. */
+function readExtraPlan(extra: ExtraValues, id: string): { d: number; spacing: number; area: number } {
+  const group = extra[id] ?? {};
+  const d = Number(group.d ?? 10);
+  const spacing = Number(group.spacing ?? 200);
+  const area = providedRebarAreaCm2(d, spacing);
+  if (!Number.isFinite(area)) {
+    throw new Error(`Некорректный диаметр или шаг арматуры для плана «${id}».`);
+  }
+  return { d, spacing, area };
+}
+
+interface SlabAnalysis {
+  readonly model: ParsedSlabDxf;
+  readonly design: DesignResult;
+  readonly cells: readonly FeaCell[];
+  readonly designSolution: FeaSolution;
+  readonly normSolution: FeaSolution;
+}
+
+const analysisCache = new WeakMap<ParamValues, SlabAnalysis>();
+
+/** Разбор DXF, МКЭ и подбор арматуры — общая основа расчёта и дополнительных видов. */
+function analyse(
+  values: ParamValues,
+):
+  | { readonly ok: true; readonly data: SlabAnalysis }
+  | { readonly ok: false; readonly message: string } {
+  const dxfText = String(values.dxf ?? '');
+  if (dxfText.trim() === '') return { ok: false, message: 'Загрузите DXF-файл плиты.' };
+  const parsed = parseSlabDxf(dxfText);
+  if (!parsed.model) return { ok: false, message: parsed.error ?? 'Не удалось разобрать DXF.' };
+  const model = parsed.model;
+
+  const hMm = num(values, 'h');
+  const aMm = num(values, 'a');
+  const aTopMm = num(values, 'aTop');
+  const meshStep = num(values, 'meshStep');
+  const methodRaw = String(values.method ?? 'limit');
+  const concrete = CONCRETE[String(values.concrete ?? '')];
+  const rebar = REBAR[String(values.rebar ?? '')];
+  if (!concrete || !rebar) return { ok: false, message: 'Неизвестный класс бетона или арматуры.' };
+  if (methodRaw !== 'limit' && methodRaw !== 'ndm') {
+    return { ok: false, message: 'Неизвестный метод подбора арматуры.' };
+  }
+  if (!Number.isFinite(hMm) || hMm < 50) {
+    return { ok: false, message: 'Толщина плиты должна быть не менее 50 мм.' };
+  }
+  if (!Number.isFinite(aMm) || aMm <= 0 || aMm >= hMm / 2) {
+    return {
+      ok: false,
+      message: 'Расстояние a до нижней арматуры должно быть больше 0 и меньше половины толщины плиты.',
+    };
+  }
+  if (!Number.isFinite(aTopMm) || aTopMm <= 0 || aTopMm >= hMm / 2) {
+    return {
+      ok: false,
+      message: 'Расстояние a’ до верхней арматуры должно быть больше 0 и меньше половины толщины плиты.',
+    };
+  }
+  if (!Number.isFinite(meshStep) || meshStep < 100) {
+    return { ok: false, message: 'Максимальный размер КЭ должен быть не менее 100 мм.' };
+  }
+
+  const eMpa = concrete.eb * 0.2; // для плит: E = 0,2·Eb
+  const designSolution = solveSlabFea(model, {
+    thicknessMm: hMm,
+    eMpa,
+    nu: 0.2,
+    meshStepMm: meshStep,
+    qAt: loadSumAt(model, 'design'),
+  });
+  const allGammaOne = model.loads.every((l) => Math.abs(l.gammaF - 1) < 1e-9);
+  const normSolution = allGammaOne
+    ? designSolution
+    : solveSlabFea(model, {
+        thicknessMm: hMm,
+        eMpa,
+        nu: 0.2,
+        meshStepMm: meshStep,
+        qAt: loadSumAt(model, 'norm'),
+      });
+  const cells = designSolution.cells.map((c, i) => ({
+    ...c,
+    w: normSolution.cells[i]?.w ?? c.w,
+  }));
+  const design = designSlabCells(
+    cells,
+    {
+      hMm,
+      aBottomMm: aMm,
+      aTopMm,
+      rb: concrete.rb,
+      eb: concrete.eb,
+      ebNdm: concrete.eb * 0.3,
+      rs: rebar.rs,
+      es: rebar.es,
+    },
+    methodRaw,
+  );
+  const data: SlabAnalysis = { model, design, cells, designSolution, normSolution };
+  analysisCache.set(values, data);
+  return { ok: true, data };
 }
 
 /** Описание модуля. */
@@ -96,71 +253,34 @@ export const slabDxf: CalcModule = {
     { id: 'meshStep', label: 'Максимальный размер КЭ', unit: 'мм', kind: 'number', default: 500, min: 100, max: 2000, step: 50, hint: 'Нерегулярная треугольная сетка Делоне; шаг меньше — точнее, но дольше расчёт' },
   ],
 
+  /** Блок дополнительного армирования: четыре плана с выбором диаметра и шага. */
+  extra: {
+    label: 'Дополнительное армирование',
+    actionLabel: 'Отрисовать',
+    groups: EXTRA_PLANS.map((plan) => ({
+      id: plan.id,
+      label: plan.label,
+      params: extraParams(),
+      summary: (groupValues: ParamValues): string => {
+        const d = Number(groupValues.d);
+        const spacing = Number(groupValues.spacing);
+        const area = providedRebarAreaCm2(d, spacing);
+        return Number.isFinite(area)
+          ? `Ø${d} шаг ${spacing} мм → ${fmtNumber(area, 2)} см²/м`
+          : '—';
+      },
+    })),
+  },
+
   /**
    * Выполняет расчёт плиты по DXF.
    * @param values значения параметров
    */
   compute(values: ParamValues): CalcResult {
-    const dxfText = String(values.dxf ?? '');
-    if (dxfText.trim() === '') return failure('Загрузите DXF-файл плиты.');
-    const parsed = parseSlabDxf(dxfText);
-    if (!parsed.model) return failure(parsed.error ?? 'Не удалось разобрать DXF.');
-    const model = parsed.model;
-
-    const hMm = num(values, 'h');
-    const aMm = num(values, 'a');
-    const aTopMm = num(values, 'aTop');
-    const meshStep = num(values, 'meshStep');
+    const analysis = analyse(values);
+    if (!analysis.ok) return failure(analysis.message);
+    const { model, design, cells, designSolution, normSolution } = analysis.data;
     const methodRaw = String(values.method ?? 'limit');
-    const concrete = CONCRETE[String(values.concrete ?? '')];
-    const rebar = REBAR[String(values.rebar ?? '')];
-    if (!concrete || !rebar) return failure('Неизвестный класс бетона или арматуры.');
-    if (methodRaw !== 'limit' && methodRaw !== 'ndm') return failure('Неизвестный метод подбора арматуры.');
-    if (!Number.isFinite(hMm) || hMm < 50) return failure('Толщина плиты должна быть не менее 50 мм.');
-    if (!Number.isFinite(aMm) || aMm <= 0 || aMm >= hMm / 2) {
-      return failure('Расстояние a до нижней арматуры должно быть больше 0 и меньше половины толщины плиты.');
-    }
-    if (!Number.isFinite(aTopMm) || aTopMm <= 0 || aTopMm >= hMm / 2) {
-      return failure('Расстояние a’ до верхней арматуры должно быть больше 0 и меньше половины толщины плиты.');
-    }
-    if (!Number.isFinite(meshStep) || meshStep < 100) return failure('Максимальный размер КЭ должен быть не менее 100 мм.');
-
-    const eMpa = concrete.eb * 0.2; // для плит: E = 0,2·Eb
-    const designSolution = solveSlabFea(model, {
-      thicknessMm: hMm,
-      eMpa,
-      nu: 0.2,
-      meshStepMm: meshStep,
-      qAt: loadSumAt(model, 'design'),
-    });
-    const allGammaOne = model.loads.every((l) => Math.abs(l.gammaF - 1) < 1e-9);
-    const normSolution = allGammaOne
-      ? designSolution
-      : solveSlabFea(model, {
-          thicknessMm: hMm,
-          eMpa,
-          nu: 0.2,
-          meshStepMm: meshStep,
-          qAt: loadSumAt(model, 'norm'),
-        });
-    const cells = designSolution.cells.map((c, i) => ({
-      ...c,
-      w: normSolution.cells[i]?.w ?? c.w,
-    }));
-    const design = designSlabCells(
-      cells,
-      {
-        hMm,
-        aBottomMm: aMm,
-        aTopMm,
-        rb: concrete.rb,
-        eb: concrete.eb,
-        ebNdm: concrete.eb * 0.3,
-        rs: rebar.rs,
-        es: rebar.es,
-      },
-      methodRaw,
-    );
 
     const warnings = [...model.warnings, ...design.warnings];
     const meshAreaErr = Math.abs(designSolution.mesh.areaM2 - model.netAreaM2) / Math.max(1, model.netAreaM2);
@@ -308,5 +428,34 @@ export const slabDxf: CalcModule = {
       ],
       groups,
     };
+  },
+
+  /**
+   * Строит четыре карты требуемой арматуры с отсечённой снизу шкалой:
+   * граница — обеспеченная площадь выбранной сетки (Ød, шаг s); клетки ниже границы не рисуются.
+   */
+  extraFigures(values: ParamValues, extra: ExtraValues): readonly ResultFigure[] {
+    let data = analysisCache.get(values);
+    if (!data) {
+      const analysis = analyse(values);
+      if (!analysis.ok) throw new Error(analysis.message);
+      data = analysis.data;
+    }
+    return EXTRA_PLANS.map((plan) => {
+      const { d, spacing, area } = readExtraPlan(extra, plan.id);
+      const subtitle = `Задано: Ø${d} шаг ${spacing} мм → ${fmtNumber(area, 2)} см²/м; шкала отсечена снизу — зоны с требуемой As ниже границы не показаны`;
+      return {
+        title: `Дополнительное армирование: ${plan.label}`,
+        placement: 'after',
+        svg: renderRebarCutoffMap(
+          data.model,
+          data.design.cells,
+          plan.field,
+          `Дополнительное армирование: ${plan.label}`,
+          area,
+          subtitle,
+        ),
+      };
+    });
   },
 };

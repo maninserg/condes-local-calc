@@ -48,6 +48,12 @@ function renderMapSvg(
   unit: string,
   mode: 'sequential' | 'diverging' | 'blue',
   useZeroMin = false,
+  options: {
+    /** Нижняя граница шкалы (см²/м); клетки ниже не рисуются, шкала отсечена снизу. */
+    readonly cutoff?: number;
+    /** Подзаголовок под названием карты. */
+    readonly subtitle?: string;
+  } = {},
 ): string {
   const valueOf = (c: FeaCell | DesignedCell): number =>
     Number((c as unknown as Record<string, unknown>)[field]);
@@ -71,13 +77,22 @@ function renderMapSvg(
     `M ${pts.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' L ')} Z`;
 
   const vals = cells.map((c) => valueOf(c));
+  const cutoff = options.cutoff;
   let minV = Math.min(...vals);
   let maxV = Math.max(...vals);
-  if (useZeroMin) minV = 0;
+  if (cutoff !== undefined) {
+    minV = cutoff;
+    const drawnVals = vals.filter((v) => v + 1e-9 >= cutoff);
+    maxV = drawnVals.length > 0 ? Math.max(...drawnVals) : cutoff;
+  } else if (useZeroMin) {
+    minV = 0;
+  }
   if (maxV <= minV) maxV = minV + 1e-6;
-  let maxEl = cells[0];
-  let minEl = cells[0];
-  for (const c of cells) {
+  const drawnCells =
+    cutoff === undefined ? cells : cells.filter((c) => valueOf(c) + 1e-9 >= cutoff);
+  let maxEl = drawnCells[0];
+  let minEl = drawnCells[0];
+  for (const c of drawnCells) {
     const v = valueOf(c);
     if (!maxEl || v > valueOf(maxEl)) maxEl = c;
     if (!minEl || v < valueOf(minEl)) minEl = c;
@@ -92,10 +107,15 @@ function renderMapSvg(
     `<text x="${padL}" y="30" font-family="Helvetica, Arial, sans-serif" font-size="19" font-weight="bold" fill="#142a40">${esc(title)}</text>`,
   );
   parts.push(
-    `<text x="${padL}" y="52" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#64768a">B25, h = 200 мм; E = 0,2·Eb для прогибов; Eb = 0,3·Eb для НДМ; моменты — тс·м/м</text>`,
+    `<text x="${padL}" y="52" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#64768a">${esc(
+      options.subtitle ?? 'B25, h = 200 мм; E = 0,2·Eb для прогибов; Eb = 0,3·Eb для НДМ; моменты — тс·м/м',
+    )}</text>`,
   );
   parts.push(`<g clip-path="url(#${clipId})">`);
   for (const c of cells) {
+    const v = valueOf(c);
+    // Отсечённая шкала: арматура ниже границы на виде не показывается.
+    if (cutoff !== undefined && v + 1e-9 < cutoff) continue;
     const pts: readonly Pt[] =
       c.pts && c.pts.length >= 3
         ? c.pts
@@ -105,7 +125,7 @@ function renderMapSvg(
             [c.x1, c.y1],
             [c.x0, c.y1],
           ];
-    const fill = colorScale(valueOf(c), minV, maxV, mode);
+    const fill = colorScale(v, minV, maxV, mode);
     parts.push(`<path d="${dPath(pts)}" fill="${fill}" stroke="${fill}" stroke-width="0.35"/>`);
   }
   parts.push('</g>');
@@ -134,25 +154,43 @@ function renderMapSvg(
   const cbX = W - padR + 30;
   const cbTop = 120;
   const cbH = H - 230;
-  const steps = 40;
-  for (let i = 0; i < steps; i += 1) {
-    const t = i / (steps - 1);
-    const val = minV + (maxV - minV) * (1 - t);
+  const noData = cutoff !== undefined && drawnCells.length === 0;
+  if (!noData) {
+    const steps = 40;
+    for (let i = 0; i < steps; i += 1) {
+      const t = i / (steps - 1);
+      const val = minV + (maxV - minV) * (1 - t);
+      parts.push(
+        `<rect x="${cbX}" y="${(cbTop + (i * cbH) / steps).toFixed(1)}" width="22" height="${(cbH / steps + 1).toFixed(1)}" fill="${colorScale(val, minV, maxV, mode)}"/>`,
+      );
+    }
+    parts.push(`<rect x="${cbX}" y="${cbTop}" width="22" height="${cbH}" fill="none" stroke="#142a40" stroke-width="1"/>`);
+    for (let i = 0; i < 5; i += 1) {
+      const t = i / 4;
+      const val = maxV + (minV - maxV) * t;
+      parts.push(
+        `<text x="${cbX + 30}" y="${(cbTop + cbH * t + 4).toFixed(1)}" font-family="Helvetica" font-size="11" fill="#142a40">${fmt(val)}</text>`,
+      );
+    }
+    parts.push(`<text x="${cbX + 11}" y="${cbTop - 12}" text-anchor="middle" font-family="Helvetica" font-size="11" fill="#64768a">${esc(unit)}</text>`);
+  } else if (cutoff !== undefined) {
+    const cx = (padL + (W - padR)) / 2;
+    const cy = (padT + (H - padB)) / 2;
     parts.push(
-      `<rect x="${cbX}" y="${(cbTop + (i * cbH) / steps).toFixed(1)}" width="22" height="${(cbH / steps + 1).toFixed(1)}" fill="${colorScale(val, minV, maxV, mode)}"/>`,
+      `<text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="bold" fill="#155f9e">Дополнительное армирование не требуется</text>`,
+    );
+    parts.push(
+      `<text x="${cx.toFixed(1)}" y="${(cy + 22).toFixed(1)}" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#142a40">Требуемая As ≤ ${fmt(cutoff)} ${esc(unit)} — заданная сетка обеспечивает армирование</text>`,
     );
   }
-  parts.push(`<rect x="${cbX}" y="${cbTop}" width="22" height="${cbH}" fill="none" stroke="#142a40" stroke-width="1"/>`);
-  for (let i = 0; i < 5; i += 1) {
-    const t = i / 4;
-    const val = maxV + (minV - maxV) * t;
-    parts.push(
-      `<text x="${cbX + 30}" y="${(cbTop + cbH * t + 4).toFixed(1)}" font-family="Helvetica" font-size="11" fill="#142a40">${fmt(val)}</text>`,
-    );
-  }
-  parts.push(`<text x="${cbX + 11}" y="${cbTop - 12}" text-anchor="middle" font-family="Helvetica" font-size="11" fill="#64768a">${esc(unit)}</text>`);
+  const footprintNote =
+    'Красные точки — колонны; оранжевый пунктир — пилоны; зелёный — стена; чёрный контур — плита и проёмы';
+  const cutoffNote =
+    cutoff !== undefined
+      ? ` · шкала отсечена снизу: As ≥ ${fmt(cutoff)} ${unit}, зоны ниже границы не показаны`
+      : '';
   parts.push(
-    `<text x="${padL}" y="${H - 12}" font-family="Helvetica" font-size="10" fill="#64768a">Красные точки — колонны; оранжевый пунктир — пилоны; зелёный — стена; чёрный контур — плита и проёмы</text>`,
+    `<text x="${padL}" y="${H - 12}" font-family="Helvetica" font-size="10" fill="#64768a">${esc(footprintNote + cutoffNote)}</text>`,
   );
   parts.push('</svg>');
   return parts.join('');
@@ -192,6 +230,21 @@ export function renderRebarComposite(model: ParsedSlabDxf, cells: readonly Desig
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${2 * W} ${2 * H}" width="${2 * W}" height="${2 * H}"><rect x="0" y="0" width="${2 * W}" height="${2 * H}" fill="#fff"/>${nested.join('')}</svg>`;
 }
 
+
+/** Карта требуемой арматуры с отсечением шкалы снизу по заданной (обеспеченной) площади. */
+export function renderRebarCutoffMap(
+  model: ParsedSlabDxf,
+  cells: readonly DesignedCell[],
+  field: 'asBottomX' | 'asBottomY' | 'asTopX' | 'asTopY',
+  title: string,
+  cutoffCm2PerM: number,
+  subtitle: string,
+): string {
+  return renderMapSvg(model, cells, field, title, 'см²/м', 'blue', false, {
+    cutoff: cutoffCm2PerM,
+    subtitle,
+  });
+}
 
 /** Схема исходных данных: контур плиты, отверстия, опоры и нагрузки. */
 export function renderInputDiagram(model: ParsedSlabDxf): string {

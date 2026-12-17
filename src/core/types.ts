@@ -103,6 +103,31 @@ export interface ResultFigure {
   readonly placement?: 'top' | 'before' | 'after';
 }
 
+/** Группа полей дополнительного блока (например, один из планов армирования). */
+export interface ExtraGroupDef {
+  /** Идентификатор группы. */
+  readonly id: string;
+  /** Заголовок группы. */
+  readonly label: string;
+  /** Поля группы в порядке вывода. */
+  readonly params: readonly ParamDef[];
+  /** Подпись под группой по её значениям (например, обеспеченная площадь арматуры). */
+  readonly summary?: (values: ParamValues) => string;
+}
+
+/** Дополнительный блок под кнопкой «Рассчитать», раскрываемый чекбоксом. */
+export interface ExtraBlockDef {
+  /** Текст чекбокса и заголовок блока. */
+  readonly label: string;
+  /** Надпись на кнопке запуска построения дополнительных рисунков. */
+  readonly actionLabel: string;
+  /** Группы полей (для плиты — четыре плана армирования). */
+  readonly groups: readonly ExtraGroupDef[];
+}
+
+/** Значения дополнительного блока по идентификаторам групп. */
+export type ExtraValues = Record<string, ParamValues>;
+
 /** Результат расчёта, не зависящий от представления. */
 export interface CalcResult {
   /** true — расчёт выполнен и результаты достоверны. */
@@ -149,9 +174,17 @@ export interface CalcModule {
   readonly tolerancePercent?: number;
   /** true — расчёт запускается только кнопкой «Рассчитать», без автопересчёта. */
   readonly manualCompute?: boolean;
+  /** Дополнительный блок под кнопкой «Рассчитать» (сворачивается чекбоксом). */
+  readonly extra?: ExtraBlockDef;
 
   /** Выполняет расчёт по значениям параметров. */
   compute(values: ParamValues): CalcResult;
+
+  /**
+   * Строит дополнительные рисунки по значениям основного расчёта и блока `extra`.
+   * Вызывается кнопкой дополнительного блока; при ошибке бросает исключение с понятным текстом.
+   */
+  extraFigures?(values: ParamValues, extra: ExtraValues): readonly ResultFigure[];
 
   /**
    * Приводит значения к расчётным: например, обнуляет поле, зависящее от другого.
