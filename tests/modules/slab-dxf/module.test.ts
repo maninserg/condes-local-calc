@@ -1,0 +1,207 @@
+/**
+ * Тесты модуля «Плита перекрытия по DXF: МКЭ и подбор арматуры».
+ *
+ * Тестовая плита — tests/fixtures/slab/Плита.dxf (16×8 м, два отверстия,
+ * 6 колонн, 8 пилонов, стена, нагрузки LOAD_0.5 и LOAD_1.5).
+ */
+
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { designSlabCells, recommendMesh } from '../../../src/modules/slab-dxf/design';
+import { parseLoadLayer, parseSlabDxf } from '../../../src/modules/slab-dxf/dxf';
+import { mitc4SelfTest } from '../../../src/modules/slab-dxf/fea';
+import { slabDxf } from '../../../src/modules/slab-dxf/module';
+import type { FeaCell } from '../../../src/modules/slab-dxf/fea';
+import type { ParamValues, ResultRow } from '../../../src/core/types';
+
+const DXF = readFileSync(resolve(process.cwd(), 'tests/fixtures/slab/Плита.dxf'), 'utf8');
+
+const resultCache = new WeakMap<ParamValues, ReturnType<typeof slabDxf.compute>>();
+
+function calc(values: ParamValues): ReturnType<typeof slabDxf.compute> {
+  const cached = resultCache.get(values);
+  if (cached) return cached;
+  const res = slabDxf.compute(values);
+  resultCache.set(values, res);
+  return res;
+}
+
+function rows(values: ParamValues): ResultRow[] {
+  return calc(values).groups.flatMap((group) => [...group.rows]);
+}
+
+function row(label: string, values: ParamValues): ResultRow | undefined {
+  return rows(values).find((item) => item.label === label);
+}
+
+function rowNumber(label: string, values: ParamValues): number {
+  return Number(row(label, values)?.value);
+}
+
+function values(patch: ParamValues = {}): ParamValues {
+  const base: ParamValues = {};
+  for (const param of slabDxf.params) base[param.id] = param.default;
+  return { ...base, dxf: DXF, ...patch };
+}
+
+describe('описание модуля', () => {
+  it('относится к КЖ и требует расчёт по кнопке', () => {
+    expect(slabDxf.sectionId).toBe('rc');
+    expect(slabDxf.id).toBe('slab-dxf');
+    expect(slabDxf.title).toContain('по DXF');
+    expect(slabDxf.manualCompute).toBe(true);
+    expect(slabDxf.params.find((p) => p.id === 'dxf')?.kind).toBe('file');
+    expect(slabDxf.params.find((p) => p.id === 'method')?.default).toBe('limit');
+    expect(slabDxf.params.find((p) => p.id === 'concrete')?.default).toBe('B25');
+    expect(slabDxf.params.find((p) => p.id === 'rebar')?.default).toBe('A500');
+  });
+});
+
+describe('парсер DXF и слои нагрузок', () => {
+  it('разбирает тестовую плиту: контур, отверстия, опоры, нагрузки', () => {
+    const { model, error } = parseSlabDxf(DXF);
+    expect(error).toBeUndefined();
+    expect(model).toBeDefined();
+    if (!model) return;
+    expect(model.slab.areaM2).toBeCloseTo(108, 3);
+    expect(model.netAreaM2).toBeCloseTo(106.5, 3);
+    expect(model.openings).toHaveLength(2);
+    expect(model.columns).toHaveLength(6);
+    expect(model.pylons).toHaveLength(8);
+    expect(model.walls).toHaveLength(1);
+    expect(model.loads).toHaveLength(2);
+    expect(model.loads.map((l) => l.qDesign).sort()).toEqual([0.5, 1.5]);
+    expect(model.warnings.join(' ')).toContain('обрезается по контуру');
+  });
+
+  it('понимает формат LOAD_P/D/V_<qрасч>-<γf> и старый LOAD_<q>', () => {
+    expect(parseLoadLayer('LOAD_P_0.55-1.1')).toEqual({ category: 'P', qDesign: 0.55, gammaF: 1.1 });
+    expect(parseLoadLayer('LOAD_D_0.33-1.1')).toEqual({ category: 'D', qDesign: 0.33, gammaF: 1.1 });
+    expect(parseLoadLayer('LOAD_V_1.95-1.3')).toEqual({ category: 'V', qDesign: 1.95, gammaF: 1.3 });
+    expect(parseLoadLayer('LOAD_1.5')).toEqual({ category: 'TOTAL', qDesign: 1.5, gammaF: 1 });
+    expect(parseLoadLayer('OTHER')).toBeNull();
+  });
+
+  it('нормативное значение восстанавливается делением на γf', () => {
+    const { model } = parseSlabDxf(DXF);
+    expect(model).toBeDefined();
+    if (!model) return;
+    expect(model.loads.every((l) => Math.abs(l.qNorm - l.qDesign / l.gammaF) < 1e-12)).toBe(true);
+  });
+
+  it('без DXF выдаёт ошибку', () => {
+    const res = slabDxf.compute(values({ dxf: '' }));
+    expect(res.ok).toBe(false);
+    expect(res.warnings.join(' ')).toContain('Загрузите DXF');
+  });
+});
+
+describe('МКЭ MITC4', () => {
+  it('самопроверка на квадратной плите совпадает с решением Навье (допуск 5 %)', () => {
+    const st = mitc4SelfTest();
+    expect(st.elements).toBe(100);
+    expect(Math.abs(st.ratio - 1)).toBeLessThan(0.05);
+  });
+});
+
+describe('полный расчёт тестовой плиты', () => {
+  const v = values();
+  const result = calc(v);
+
+  it('расчёт выполняется, геометрия и равновесие сходятся', () => {
+    expect(result.ok).toBe(true);
+    expect(rowNumber('Чистая площадь плиты', v)).toBeCloseTo(106.5, 1);
+    expect(rowNumber('Колонн', v)).toBe(6);
+    expect(rowNumber('Пилонов', v)).toBe(8);
+    expect(rowNumber('Узлов сетки', v)).toBeGreaterThan(500);
+    expect(rowNumber('Погрешность равновесия', v)).toBeLessThan(0.01);
+    expect(rowNumber('Сумма реакций', v)).toBeCloseTo(rowNumber('Суммарная нагрузка', v), 1);
+  });
+
+  it('прогибы считаются при E = 0,2·Eb (максимум ≈ 2,13 мм)', () => {
+    expect(rowNumber('Максимальный прогиб w', v)).toBeCloseTo(2.13, 1);
+    expect(rowNumber('Минимальный прогиб', v)).toBeCloseTo(-0.45, 1);
+  });
+
+  it('моменты выводятся в тс·м/м с ожидаемыми экстремумами', () => {
+    expect(row('Mx max', v)?.unit).toBe('тс·м/м');
+    expect(rowNumber('Mx max', v)).toBeCloseTo(0.661, 2);
+    expect(rowNumber('Mx min', v)).toBeCloseTo(-1.495, 2);
+    expect(rowNumber('My max', v)).toBeCloseTo(0.544, 2);
+    expect(rowNumber('My min', v)).toBeCloseTo(-1.277, 2);
+  });
+
+  it('подбор по предельным усилиям даёт ожидаемые площади и рекомендации', () => {
+    expect(rowNumber('As снизу по X', v)).toBeCloseTo(0.868, 2);
+    expect(rowNumber('As снизу по Y', v)).toBeCloseTo(0.714, 2);
+    expect(rowNumber("A's сверху по X", v)).toBeCloseTo(1.982, 2);
+    expect(rowNumber("A's сверху по Y", v)).toBeCloseTo(1.689, 2);
+    expect(String(row("A's сверху по X", v)?.formula)).toContain('реком.');
+  });
+
+  it('строит четыре SVG-карты результатов', () => {
+    expect(result.figures).toHaveLength(4);
+    for (const figure of result.figures ?? []) {
+      expect(figure.svg).toContain('<svg');
+      expect(figure.placement).toBe('after');
+    }
+    expect(result.figures?.[0]?.svg).toContain('Прогибы плиты');
+    expect(result.figures?.[3]?.svg).toContain('As снизу по X');
+  });
+
+  it('режим НДМ использует Eb = 0,3·Eb и даёт близкие площади', () => {
+    const vNdm = values({ method: 'ndm' });
+    const r = calc(vNdm);
+    expect(r.ok).toBe(true);
+    expect(rowNumber("A's сверху по X", vNdm)).toBeCloseTo(2.0, 1);
+    expect(rowNumber("A's сверху по Y", vNdm)).toBeCloseTo(1.7, 1);
+  });
+
+  it('множитель нагрузок ×3 увеличивает моменты и прогибы в 3 раза', () => {
+    const v3 = values({ loadFactor: 3 });
+    const r = calc(v3);
+    expect(r.ok).toBe(true);
+    expect(rowNumber('Максимальный прогиб w', v3)).toBeCloseTo(6.38, 1);
+    expect(rowNumber('Mx min', v3)).toBeCloseTo(-4.485, 2);
+  });
+});
+
+describe('подбор арматуры и рекомендации', () => {
+  it('designSlabCells: знак момента определяет низ/верх и направление', () => {
+    const base: FeaCell = {
+      x0: 0, x1: 500, y0: 0, y1: 500, cx: 250, cy: 250,
+      w: 0, mx: -1.495, my: 0.544, mxy: 0, q: 2,
+    };
+    const res = designSlabCells(
+      [base],
+      { hMm: 200, aMm: 27, rb: 14.5, eb: 30000, ebNdm: 9000, rs: 435, es: 200000 },
+      'limit',
+    );
+    const cell = res.cells[0];
+    expect(cell?.asTopX).toBeCloseTo(1.98, 1);
+    expect(cell?.asBottomX).toBe(0);
+    expect(cell?.asBottomY).toBeCloseTo(0.71, 1);
+    expect(cell?.asTopY).toBe(0);
+    expect(res.minConstructiveCm2PerM).toBeCloseTo(1.73, 2);
+  });
+
+  it('recommendMesh подбирает минимальную сетку по сортаменту', () => {
+    expect(recommendMesh(0)).toBeNull();
+    const mesh = recommendMesh(1.73);
+    expect(mesh?.areaCm2).toBeGreaterThanOrEqual(1.73);
+    expect(mesh?.areaCm2).toBeLessThan(2.0);
+    expect([100, 150, 200, 250, 300]).toContain(mesh?.spacing);
+  });
+
+  it('некорректные параметры отвергаются', () => {
+    expect(slabDxf.compute(values({ h: 0 })).ok).toBe(false);
+    expect(slabDxf.compute(values({ a: 0 })).ok).toBe(false);
+    expect(slabDxf.compute(values({ a: 100, h: 200 })).ok).toBe(false);
+    expect(slabDxf.compute(values({ concrete: 'B99' })).ok).toBe(false);
+    expect(slabDxf.compute(values({ rebar: 'A999' })).ok).toBe(false);
+    expect(slabDxf.compute(values({ method: 'idk' })).ok).toBe(false);
+    expect(slabDxf.compute(values({ meshStep: 50 })).ok).toBe(false);
+    expect(slabDxf.compute(values({ loadFactor: 0 })).ok).toBe(false);
+  });
+});

@@ -59,13 +59,23 @@ export function createField(def: ParamDef, initial?: ParamValue): FieldControl {
   }
 
   const value = initial ?? def.default;
+  const file = def.kind === 'file' ? buildFileControl(value) : null;
   const layers =
     def.kind === 'layers'
       ? buildLayersControl(Array.isArray(value) ? value : [])
       : null;
-  const control: HTMLElement = layers ? layers.element : buildControl(def, value);
-  control.id = `param-${def.id}`;
-  label.htmlFor = control.id;
+  const control: HTMLElement = file
+    ? file.element
+    : layers
+      ? layers.element
+      : buildControl(def, value);
+  if (file) {
+    file.input.id = `param-${def.id}`;
+    label.htmlFor = file.input.id;
+  } else {
+    control.id = `param-${def.id}`;
+    label.htmlFor = control.id;
+  }
 
   if (def.derived) {
     wrapper.classList.add('field--derived');
@@ -86,6 +96,7 @@ export function createField(def: ParamDef, initial?: ParamValue): FieldControl {
   wrapper.append(error);
 
   const read = (): ParamValue => {
+    if (file) return file.read();
     if (layers) return layers.read();
     if (control instanceof HTMLSelectElement) return control.value;
     if (control instanceof HTMLInputElement && def.kind === 'number') {
@@ -108,6 +119,10 @@ export function createField(def: ParamDef, initial?: ParamValue): FieldControl {
   };
 
   const setValue = (next: ParamValue): void => {
+    if (file) {
+      file.setValue(next);
+      return;
+    }
     if (layers) {
       layers.setValue(Array.isArray(next) ? next : []);
       return;
@@ -118,7 +133,9 @@ export function createField(def: ParamDef, initial?: ParamValue): FieldControl {
   };
 
   const setDisabled = (disabled: boolean): void => {
-    if (layers) {
+    if (file) {
+      file.setDisabled(disabled);
+    } else if (layers) {
       layers.setDisabled(disabled);
     } else if (control instanceof HTMLInputElement || control instanceof HTMLSelectElement) {
       control.disabled = disabled;
@@ -201,6 +218,89 @@ function buildControl(
   }
   input.value = String(value);
   return input;
+}
+
+/** Управление загрузкой файла DXF. */
+interface FileControl {
+  readonly element: HTMLDivElement;
+  readonly input: HTMLInputElement;
+  read(): string;
+  setValue(value: ParamValue): void;
+  setDisabled(disabled: boolean): void;
+}
+
+/**
+ * Поле загрузки файла с кнопкой перехода на памятку по созданию DXF.
+ * @param initial начальное содержимое (текст файла)
+ */
+function buildFileControl(initial: ParamValue): FileControl {
+  const element = document.createElement('div');
+  element.className = 'file-field';
+  const row = document.createElement('div');
+  row.className = 'file-field__row';
+
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.dxf,.DXF,.txt';
+  input.className = 'field__control file-field__input';
+
+  const memo = document.createElement('a');
+  memo.className = 'button button--ghost file-field__memo';
+  memo.href = './dxf-memo.html';
+  memo.target = '_blank';
+  memo.rel = 'noopener';
+  memo.textContent = 'Памятка по созданию DXF';
+
+  const status = document.createElement('span');
+  status.className = 'field__hint file-field__name';
+
+  let content = typeof initial === 'string' ? initial : '';
+  const updateStatus = (name?: string): void => {
+    if (name) status.textContent = name;
+    else status.textContent = content !== '' ? 'Файл загружен' : 'Файл не выбран';
+  };
+  updateStatus();
+
+  input.addEventListener('change', () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    status.textContent = 'Чтение файла…';
+    const reader = new FileReader();
+    reader.onload = () => {
+      content = typeof reader.result === 'string' ? reader.result : '';
+      status.textContent = `${file.name} (${fmtSize(file.size)})`;
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+      element.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    reader.onerror = () => {
+      status.textContent = 'Ошибка чтения файла';
+    };
+    reader.readAsText(file);
+  });
+
+  row.append(input, memo);
+  element.append(row, status);
+
+  return {
+    element,
+    input,
+    read: () => content,
+    setValue(value: ParamValue): void {
+      content = typeof value === 'string' ? value : '';
+      input.value = '';
+      updateStatus();
+    },
+    setDisabled(disabled: boolean): void {
+      input.disabled = disabled;
+      element.classList.toggle('file-field--disabled', disabled);
+    },
+  };
+}
+
+function fmtSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} КБ`;
+  return `${bytes} Б`;
 }
 
 /** Управление динамическим списком слоёв. */

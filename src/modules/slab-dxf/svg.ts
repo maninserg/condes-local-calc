@@ -1,0 +1,189 @@
+/**
+ * SVG-карты результатов плиты: прогибы, моменты Mx/My и требуемая арматура.
+ */
+
+import type { ParsedSlabDxf, Pt } from './dxf';
+import type { DesignedCell } from './design';
+import type { FeaCell } from './fea';
+
+const W = 1200;
+const H = 700;
+
+function esc(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function colorScale(value: number, min: number, max: number, mode: 'sequential' | 'diverging' | 'blue'): string {
+  const t = max <= min ? 0.5 : Math.max(0, Math.min(1, (value - min) / (max - min)));
+  let stops: number[][];
+  if (mode === 'diverging') {
+    const mid = Math.round(t * 100) / 100;
+    const neg = [33, 102, 172];
+    const white = [255, 255, 255];
+    const pos = [214, 64, 52];
+    const [a, b] = mid < 0.5 ? [neg, white] : [white, pos];
+    const u = mid < 0.5 ? mid / 0.5 : (mid - 0.5) / 0.5;
+    const mix = a.map((c, i) => Math.round(c + ((b[i] ?? 0) - c) * u));
+    return `rgb(${mix[0]},${mix[1]},${mix[2]})`;
+  }
+  if (mode === 'blue') {
+    stops = [[238, 244, 250], [158, 197, 232], [27, 115, 187], [21, 95, 158]];
+  } else {
+    stops = [[255, 255, 224], [254, 217, 118], [253, 141, 60], [189, 0, 38]];
+  }
+  const pos = t * (stops.length - 1);
+  const i = Math.min(stops.length - 2, Math.floor(pos));
+  const u = pos - i;
+  const s0 = stops[i] ?? [255, 255, 255];
+  const s1 = stops[i + 1] ?? [255, 255, 255];
+  const mix = s0.map((c, k) => Math.round(c + ((s1[k] ?? c) - c) * u));
+  return `rgb(${mix[0]},${mix[1]},${mix[2]})`;
+}
+
+function renderMapSvg(
+  model: ParsedSlabDxf,
+  cells: readonly (FeaCell | DesignedCell)[],
+  field: 'w' | 'mx' | 'my' | 'mxy' | 'asBottomX' | 'asBottomY' | 'asTopX' | 'asTopY',
+  title: string,
+  unit: string,
+  mode: 'sequential' | 'diverging' | 'blue',
+  useZeroMin = false,
+): string {
+  const valueOf = (c: FeaCell | DesignedCell): number =>
+    Number((c as unknown as Record<string, unknown>)[field]);
+  const slabPts = model.slab.pts;
+  const xs = slabPts.map((p) => p[0]);
+  const ys = slabPts.map((p) => p[1]);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  const padL = 50;
+  const padR = 170;
+  const padT = 70;
+  const padB = 45;
+  const k = Math.min((W - padL - padR) / (maxX - minX), (H - padT - padB) / (maxY - minY));
+  const ox = padL + (W - padL - padR - (maxX - minX) * k) / 2;
+  const oy = padT + maxY * k + (H - padT - padB - (maxY - minY) * k) / 2;
+  const X = (x: number): number => ox + x * k;
+  const Y = (y: number): number => oy - y * k;
+  const dPath = (pts: readonly Pt[]): string =>
+    `M ${pts.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' L ')} Z`;
+
+  const vals = cells.map((c) => valueOf(c));
+  let minV = Math.min(...vals);
+  let maxV = Math.max(...vals);
+  if (useZeroMin) minV = 0;
+  if (maxV <= minV) maxV = minV + 1e-6;
+  let maxEl = cells[0];
+  let minEl = cells[0];
+  for (const c of cells) {
+    const v = valueOf(c);
+    if (!maxEl || v > valueOf(maxEl)) maxEl = c;
+    if (!minEl || v < valueOf(minEl)) minEl = c;
+  }
+  const parts: string[] = [];
+  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`);
+  const clipD = [dPath(slabPts), ...model.openings.map((o) => dPath(o.pts))].join(' ');
+  parts.push(`<defs><clipPath id="slabclip"><path d="${clipD}" clip-rule="evenodd"/></clipPath></defs>`);
+  parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/>`);
+  parts.push(
+    `<text x="${padL}" y="30" font-family="Helvetica, Arial, sans-serif" font-size="19" font-weight="bold" fill="#142a40">${esc(title)}</text>`,
+  );
+  parts.push(
+    `<text x="${padL}" y="52" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#64768a">B25, h = 200 мм; E = 0,2·Eb для прогибов; Eb = 0,3·Eb для НДМ; моменты — тс·м/м</text>`,
+  );
+  parts.push('<g clip-path="url(#slabclip)">');
+  for (const c of cells) {
+    const pts: Pt[] = [
+      [c.x0, c.y0],
+      [c.x1, c.y0],
+      [c.x1, c.y1],
+      [c.x0, c.y1],
+    ];
+    const fill = colorScale(valueOf(c), minV, maxV, mode);
+    parts.push(`<path d="${dPath(pts)}" fill="${fill}" stroke="${fill}" stroke-width="0.35"/>`);
+  }
+  parts.push('</g>');
+  parts.push(`<path d="${dPath(slabPts)}" fill="none" stroke="#142a40" stroke-width="2"/>`);
+  for (const o of model.openings) parts.push(`<path d="${dPath(o.pts)}" fill="none" stroke="#142a40" stroke-width="1.6"/>`);
+  for (const s of model.walls) parts.push(`<path d="${dPath(s.pts)}" fill="none" stroke="#2d7c31" stroke-width="1.5" stroke-dasharray="4 3"/>`);
+  for (const s of model.pylons) parts.push(`<path d="${dPath(s.pts)}" fill="none" stroke="#a15c00" stroke-width="1.5" stroke-dasharray="4 3"/>`);
+  for (const s of model.columns) {
+    parts.push(
+      `<circle cx="${X(s.centroid[0]).toFixed(1)}" cy="${Y(s.centroid[1]).toFixed(1)}" r="4" fill="#c0392b" stroke="#fff" stroke-width="1"/>`,
+    );
+  }
+  const fmt = (v: number): string => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
+  if (maxEl) {
+    const v = valueOf(maxEl);
+    parts.push(
+      `<text x="${X(maxEl.cx).toFixed(1)}" y="${(Y(maxEl.cy) - 12).toFixed(1)}" text-anchor="middle" font-family="Helvetica" font-size="11" font-weight="bold" fill="#7b1f14" stroke="#fff" stroke-width="3" paint-order="stroke">max ${fmt(v)} ${esc(unit)}</text>`,
+    );
+  }
+  if (minEl && mode === 'diverging') {
+    const v = valueOf(minEl);
+    parts.push(
+      `<text x="${X(minEl.cx).toFixed(1)}" y="${(Y(minEl.cy) + 20).toFixed(1)}" text-anchor="middle" font-family="Helvetica" font-size="11" font-weight="bold" fill="#155f9e" stroke="#fff" stroke-width="3" paint-order="stroke">min ${fmt(v)} ${esc(unit)}</text>`,
+    );
+  }
+  const cbX = W - padR + 30;
+  const cbTop = 120;
+  const cbH = H - 230;
+  const steps = 40;
+  for (let i = 0; i < steps; i += 1) {
+    const t = i / (steps - 1);
+    const val = minV + (maxV - minV) * (1 - t);
+    parts.push(
+      `<rect x="${cbX}" y="${(cbTop + (i * cbH) / steps).toFixed(1)}" width="22" height="${(cbH / steps + 1).toFixed(1)}" fill="${colorScale(val, minV, maxV, mode)}"/>`,
+    );
+  }
+  parts.push(`<rect x="${cbX}" y="${cbTop}" width="22" height="${cbH}" fill="none" stroke="#142a40" stroke-width="1"/>`);
+  for (let i = 0; i < 5; i += 1) {
+    const t = i / 4;
+    const val = maxV + (minV - maxV) * t;
+    parts.push(
+      `<text x="${cbX + 30}" y="${(cbTop + cbH * t + 4).toFixed(1)}" font-family="Helvetica" font-size="11" fill="#142a40">${fmt(val)}</text>`,
+    );
+  }
+  parts.push(`<text x="${cbX + 11}" y="${cbTop - 12}" text-anchor="middle" font-family="Helvetica" font-size="11" fill="#64768a">${esc(unit)}</text>`);
+  parts.push(
+    `<text x="${padL}" y="${H - 12}" font-family="Helvetica" font-size="10" fill="#64768a">Красные точки — колонны; оранжевый пунктир — пилоны; зелёный — стена; чёрный контур — плита и проёмы</text>`,
+  );
+  parts.push('</svg>');
+  return parts.join('');
+}
+
+/** Карта прогибов. */
+export function renderDeflectionMap(model: ParsedSlabDxf, cells: readonly FeaCell[]): string {
+  return renderMapSvg(model, cells, 'w', 'Прогибы плиты w, мм (вниз +) — МКЭ MITC4', 'мм', 'sequential');
+}
+
+/** Карта моментов Mx. */
+export function renderMxMap(model: ParsedSlabDxf, cells: readonly FeaCell[]): string {
+  return renderMapSvg(model, cells, 'mx', 'Изгибающие моменты Mx, тс·м/м (растянут низ +)', 'тс·м/м', 'diverging');
+}
+
+/** Карта моментов My. */
+export function renderMyMap(model: ParsedSlabDxf, cells: readonly FeaCell[]): string {
+  return renderMapSvg(model, cells, 'my', 'Изгибающие моменты My, тс·м/м (растянут низ +)', 'тс·м/м', 'diverging');
+}
+
+/** Общая карта требуемой арматуры 2×2. */
+export function renderRebarComposite(model: ParsedSlabDxf, cells: readonly DesignedCell[]): string {
+  const panels = [
+    renderMapSvg(model, cells, 'asBottomX', 'As снизу по X (Mx > 0), см²/м', 'см²/м', 'blue', true),
+    renderMapSvg(model, cells, 'asBottomY', 'As снизу по Y (My > 0), см²/м', 'см²/м', 'blue', true),
+    renderMapSvg(model, cells, 'asTopX', "A's сверху по X (Mx < 0), см²/м", 'см²/м', 'blue', true),
+    renderMapSvg(model, cells, 'asTopY', "A's сверху по Y (My < 0), см²/м", 'см²/м', 'blue', true),
+  ];
+  const nested = panels.map((svg, i) => {
+    const x = (i % 2) * W;
+    const y = Math.floor(i / 2) * H;
+    return svg.replace(
+      /^<svg[^>]*>/,
+      `<svg x="${x}" y="${y}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`,
+    );
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${2 * W} ${2 * H}" width="${2 * W}" height="${2 * H}"><rect x="0" y="0" width="${2 * W}" height="${2 * H}" fill="#fff"/>${nested.join('')}</svg>`;
+}

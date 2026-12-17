@@ -26,7 +26,7 @@ export type ParamValue = number | string | readonly LayerValue[];
 export type ParamValues = Record<ParamId, ParamValue>;
 
 /** Вид поля ввода. */
-export type ParamKind = 'number' | 'select' | 'text' | 'layers';
+export type ParamKind = 'number' | 'select' | 'text' | 'layers' | 'file';
 
 /** Один вариант в выпадающем списке. */
 export interface ParamOption {
@@ -147,6 +147,8 @@ export interface CalcModule {
   readonly params: readonly ParamDef[];
   /** Допуск сверки с эталоном, % (для документации и тестов). */
   readonly tolerancePercent?: number;
+  /** true — расчёт запускается только кнопкой «Рассчитать», без автопересчёта. */
+  readonly manualCompute?: boolean;
 
   /** Выполняет расчёт по значениям параметров. */
   compute(values: ParamValues): CalcResult;

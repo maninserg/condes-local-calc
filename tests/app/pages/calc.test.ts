@@ -111,6 +111,31 @@ describe('renderCalcPage', () => {
     expect(page.textContent).toContain('Итоговые нагрузки');
   });
 
+  it('manualCompute: расчёт запускается только кнопкой «Рассчитать»', () => {
+    const compute = vi.fn(() => ({
+      ok: true,
+      groups: [{ title: 'Результат', rows: [{ label: 'X', value: 1, emphasis: true }] }],
+      warnings: [],
+      notes: [],
+    }));
+    const manual = { ...sampleModule, id: 'manual', manualCompute: true, compute };
+    const page = renderCalcPage({ module: manual });
+    expect(compute).not.toHaveBeenCalled();
+    expect(page.textContent).toContain('расчёт по кнопке');
+    const button = page.querySelector<HTMLButtonElement>('.calc-run');
+    expect(button?.textContent).toBe('Рассчитать');
+
+    type(page, 'a', '7');
+    vi.advanceTimersByTime(500);
+    expect(compute).not.toHaveBeenCalled();
+    expect(page.querySelector('.results__status')?.textContent).toContain('нажмите «Рассчитать»');
+
+    button?.click();
+    vi.advanceTimersByTime(50);
+    expect(compute).toHaveBeenCalledTimes(1);
+    expect(page.querySelector('.card__value')?.textContent).toBe('1,0');
+  });
+
   it('ведёт на страницу отчёта этого модуля', () => {
     const page = renderCalcPage({ module: sampleModule });
     const link = page.querySelector<HTMLAnchorElement>('.toolbar a.button');

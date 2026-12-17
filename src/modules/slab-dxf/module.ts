@@ -1,0 +1,303 @@
+/**
+ * Расчёт плиты перекрытия по DXF: МКЭ (MITC4) и подбор арматуры по СП 63.
+ *
+ * Исходные данные — ASCII DXF со слоями SLAB_CONTOUR, SLAB_OPENING,
+ * SUP_COLUMN, SUP_PYLON, SUP_WALL, LOAD_P_<q>-<γf>, LOAD_D_..., LOAD_V_...
+ * (см. памятку dxf-memo.html). Расчёт запускается только по кнопке.
+ */
+
+import { fmtNumber } from '../../core/format';
+import type { CalcModule, CalcResult, ParamValues, ResultGroup, ResultRow } from '../../core/types';
+import { CONCRETE, REBAR } from '../ndm-bending/module';
+import { designSlabCells } from './design';
+import { parseLoadLayer, parseSlabDxf, pointInPolygon, type ParsedSlabDxf } from './dxf';
+import { solveSlabFea, TF_TO_KN } from './fea';
+import { renderDeflectionMap, renderMxMap, renderMyMap, renderRebarComposite } from './svg';
+
+function num(values: ParamValues, id: string): number {
+  const raw = values[id];
+  return typeof raw === 'number' ? raw : Number(String(raw).replace(',', '.'));
+}
+
+function failure(message: string): CalcResult {
+  return { ok: false, groups: [], warnings: [message], notes: [] };
+}
+
+function meshText(rec: { d: number; spacing: number; areaCm2: number } | null): string {
+  if (!rec) return 'не подобрано';
+  return `Ø${rec.d} шаг ${rec.spacing} мм (${fmtNumber(rec.areaCm2, 2)} см²/м)`;
+}
+
+function loadSumAt(
+  model: ParsedSlabDxf,
+  mode: 'design' | 'norm',
+  factor: number,
+): (xMm: number, yMm: number) => number {
+  return (xMm, yMm) => {
+    let q = 0;
+    for (const load of model.loads) {
+      if (!pointInPolygon(xMm, yMm, load.polygon.pts)) continue;
+      q += mode === 'design' ? load.qDesign : load.qNorm;
+    }
+    return q * factor;
+  };
+}
+
+/** Описание модуля. */
+export const slabDxf: CalcModule = {
+  id: 'slab-dxf',
+  sectionId: 'rc',
+  title: 'Плита перекрытия по DXF: МКЭ и подбор арматуры',
+  subtitle:
+    'Загрузка DXF с контуром, отверстиями, опорами и нагрузками; расчёт плиты MITC4 и подбор арматуры по СП 63',
+  standard: 'СП 63.13330.2018, п. 8.1.20–8.1.30; СП 20.13330.2016; ГОСТ 34028-2016',
+  description:
+    'Расчёт плоской железобетонной плиты перекрытия по DXF: контур и отверстия, колонны/пилоны/стены ' +
+    'с обрезкой по контуру, нагрузки по слоям LOAD_P/D/V с расчётным значением и γf; МКЭ плиты (MITC4) ' +
+    'с прогибами (E = 0,2·Eb для плит) и моментами в тс·м/м; подбор арматуры по предельным усилиям или ' +
+    'НДМ (Eb = 0,3·Eb) с рекомендуемой сеткой.',
+  tolerancePercent: 5,
+  manualCompute: true,
+
+  params: [
+    {
+      id: 'dxf',
+      label: 'Файл DXF плиты',
+      kind: 'file',
+      default: '',
+      hint: 'ASCII DXF с согласованными слоями; расчёт выполняется по кнопке «Рассчитать»',
+    },
+    { id: 'h', label: 'Толщина плиты h', unit: 'мм', kind: 'number', default: 200, min: 50, max: 1000, step: 10 },
+    { id: 'a', label: 'Расстояние до центра арматуры a', unit: 'мм', kind: 'number', default: 27, min: 10, max: 100, step: 1 },
+    {
+      id: 'concrete',
+      label: 'Класс бетона',
+      kind: 'select',
+      default: 'B25',
+      options: Object.keys(CONCRETE).map((value) => ({ value, label: value })),
+    },
+    {
+      id: 'rebar',
+      label: 'Класс арматуры',
+      kind: 'select',
+      default: 'A500',
+      options: Object.keys(REBAR).map((value) => ({ value, label: value })),
+    },
+    {
+      id: 'method',
+      label: 'Метод подбора арматуры',
+      kind: 'select',
+      default: 'limit',
+      options: [
+        { value: 'limit', label: 'Предельные усилия (СП 63)' },
+        { value: 'ndm', label: 'НДМ (Eb = 0,3·Eb для плит)' },
+      ],
+    },
+    { id: 'meshStep', label: 'Максимальный шаг сетки', unit: 'мм', kind: 'number', default: 500, min: 200, max: 1500, step: 50 },
+    { id: 'loadFactor', label: 'Множитель нагрузок', kind: 'number', default: 1, min: 0.1, max: 10, step: 0.1 },
+  ],
+
+  /**
+   * Выполняет расчёт плиты по DXF.
+   * @param values значения параметров
+   */
+  compute(values: ParamValues): CalcResult {
+    const dxfText = String(values.dxf ?? '');
+    if (dxfText.trim() === '') return failure('Загрузите DXF-файл плиты.');
+    const parsed = parseSlabDxf(dxfText);
+    if (!parsed.model) return failure(parsed.error ?? 'Не удалось разобрать DXF.');
+    const model = parsed.model;
+
+    const hMm = num(values, 'h');
+    const aMm = num(values, 'a');
+    const meshStep = num(values, 'meshStep');
+    const factor = num(values, 'loadFactor');
+    const methodRaw = String(values.method ?? 'limit');
+    const concrete = CONCRETE[String(values.concrete ?? '')];
+    const rebar = REBAR[String(values.rebar ?? '')];
+    if (!concrete || !rebar) return failure('Неизвестный класс бетона или арматуры.');
+    if (methodRaw !== 'limit' && methodRaw !== 'ndm') return failure('Неизвестный метод подбора арматуры.');
+    if (!Number.isFinite(hMm) || hMm < 50) return failure('Толщина плиты должна быть не менее 50 мм.');
+    if (!Number.isFinite(aMm) || aMm <= 0 || aMm >= hMm / 2) {
+      return failure('Расстояние a должно быть больше 0 и меньше половины толщины плиты.');
+    }
+    if (!Number.isFinite(meshStep) || meshStep < 100) return failure('Шаг сетки должен быть не менее 100 мм.');
+    if (!Number.isFinite(factor) || factor <= 0) return failure('Множитель нагрузок должен быть положительным.');
+
+    const eMpa = concrete.eb * 0.2; // для плит: E = 0,2·Eb
+    const designSolution = solveSlabFea(model, {
+      thicknessMm: hMm,
+      eMpa,
+      nu: 0.2,
+      meshStepMm: meshStep,
+      qAt: loadSumAt(model, 'design', factor),
+    });
+    const allGammaOne = model.loads.every((l) => Math.abs(l.gammaF - 1) < 1e-9);
+    const normSolution = allGammaOne
+      ? designSolution
+      : solveSlabFea(model, {
+          thicknessMm: hMm,
+          eMpa,
+          nu: 0.2,
+          meshStepMm: meshStep,
+          qAt: loadSumAt(model, 'norm', factor),
+        });
+    const cells = designSolution.cells.map((c, i) => ({
+      ...c,
+      w: normSolution.cells[i]?.w ?? c.w,
+    }));
+    const design = designSlabCells(
+      cells,
+      {
+        hMm,
+        aMm,
+        rb: concrete.rb,
+        eb: concrete.eb,
+        ebNdm: concrete.eb * 0.3,
+        rs: rebar.rs,
+        es: rebar.es,
+      },
+      methodRaw,
+    );
+
+    const warnings = [...model.warnings, ...design.warnings];
+    if (model.loads.length === 0) warnings.push('Нагрузки в DXF не заданы — результаты нулевые.');
+    const maxBottom = Math.max(design.maxima.asBottomX.valueCm2PerM, design.maxima.asBottomY.valueCm2PerM);
+    const maxTop = Math.max(design.maxima.asTopX.valueCm2PerM, design.maxima.asTopY.valueCm2PerM);
+    const methodLabel = methodRaw === 'ndm' ? 'НДМ (Eb = 0,3·Eb для плит)' : 'Предельные усилия (СП 63)';
+
+    const rowMax = (key: keyof typeof design.maxima, label: string, formula: string): ResultRow => {
+      const m = design.maxima[key];
+      return {
+        label,
+        value: m.valueCm2PerM,
+        unit: 'см²/м',
+        formula: `${formula}; x=${m.atMm[0]} мм, y=${m.atMm[1]} мм; реком. ${meshText(m.recommended)}`,
+        digits: 2,
+      };
+    };
+
+    const loadLayers = new Map<string, { category: string; qDesign: number; gammaF: number; count: number }>();
+    for (const load of model.loads) {
+      const prev = loadLayers.get(load.layer);
+      if (prev) prev.count += 1;
+      else {
+        const info = parseLoadLayer(load.layer);
+        loadLayers.set(load.layer, {
+          category: info?.category ?? 'TOTAL',
+          qDesign: load.qDesign,
+          gammaF: load.gammaF,
+          count: 1,
+        });
+      }
+    }
+    const loadRows: ResultRow[] = [...loadLayers.entries()].map(([layer, info]) => ({
+      label: layer,
+      value: info.qDesign,
+      unit: 'тс/м²',
+      formula: `γf = ${fmtNumber(info.gammaF, 2)}; нормативная ${fmtNumber(info.qDesign / info.gammaF, 3)}; категория ${info.category}; полигонов ${info.count}`,
+      digits: 3,
+    }));
+
+    const groups: ResultGroup[] = [
+      {
+        title: 'Результат',
+        rows: [
+          {
+            label: 'Максимальный прогиб w',
+            value: normSolution.stats.maxDeflectionMm,
+            unit: 'мм',
+            formula: 'МКЭ MITC4, E = 0,2·Eb, нормативные нагрузки',
+            emphasis: true,
+            digits: 2,
+          },
+          {
+            label: 'Максимальная требуемая арматура снизу',
+            value: maxBottom,
+            unit: 'см²/м',
+            formula: `с учётом конструктивного минимума ${fmtNumber(design.minConstructiveCm2PerM, 2)} см²/м`,
+            emphasis: true,
+            digits: 2,
+          },
+          {
+            label: 'Максимальная требуемая арматура сверху',
+            value: maxTop,
+            unit: 'см²/м',
+            formula: 'по Mx < 0 и My < 0',
+            emphasis: true,
+            digits: 2,
+          },
+          { label: 'Метод подбора арматуры', value: methodLabel },
+          { label: 'Множитель нагрузок', value: factor, digits: 2 },
+        ],
+      },
+      {
+        title: 'Геометрия плиты',
+        rows: [
+          { label: 'Площадь по наружному контуру', value: model.slab.areaM2, unit: 'м²', digits: 2 },
+          { label: 'Площадь отверстий', value: model.slab.areaM2 - model.netAreaM2, unit: 'м²', digits: 2 },
+          { label: 'Чистая площадь плиты', value: model.netAreaM2, unit: 'м²', digits: 2 },
+          { label: 'Отверстий', value: model.openings.length, unit: 'шт.', digits: 0 },
+          { label: 'Колонн', value: model.columns.length, unit: 'шт.', digits: 0 },
+          { label: 'Пилонов', value: model.pylons.length, unit: 'шт.', digits: 0 },
+          { label: 'Стен', value: model.walls.length, unit: 'шт.', digits: 0 },
+          { label: 'Габарит плиты', value: `${fmtNumber(model.slab.bbox.maxX - model.slab.bbox.minX, 0)} × ${fmtNumber(model.slab.bbox.maxY - model.slab.bbox.minY, 0)}`, unit: 'мм' },
+        ],
+      },
+      {
+        title: 'Нагрузки из DXF',
+        rows: loadRows.length > 0 ? loadRows : [{ label: 'Нагрузки не заданы', value: '—' }],
+      },
+      {
+        title: 'МКЭ (MITC4)',
+        rows: [
+          { label: 'Узлов сетки', value: designSolution.stats.nodes, digits: 0 },
+          { label: 'Конечных элементов', value: designSolution.stats.elements, digits: 0 },
+          { label: 'Закреплённых узлов (w = 0)', value: designSolution.stats.fixedNodes, digits: 0 },
+          { label: 'Максимальный прогиб', value: normSolution.stats.maxDeflectionMm, unit: 'мм', digits: 3 },
+          { label: 'Минимальный прогиб', value: normSolution.stats.minDeflectionMm, unit: 'мм', digits: 3 },
+          { label: 'Mx max', value: designSolution.stats.maxMx, unit: 'тс·м/м', digits: 3 },
+          { label: 'Mx min', value: designSolution.stats.minMx, unit: 'тс·м/м', digits: 3 },
+          { label: 'My max', value: designSolution.stats.maxMy, unit: 'тс·м/м', digits: 3 },
+          { label: 'My min', value: designSolution.stats.minMy, unit: 'тс·м/м', digits: 3 },
+          { label: 'Суммарная нагрузка', value: designSolution.stats.totalLoadKN / TF_TO_KN, unit: 'тс', digits: 2 },
+          { label: 'Сумма реакций', value: designSolution.stats.sumReactionsKN / TF_TO_KN, unit: 'тс', digits: 2 },
+          { label: 'Погрешность равновесия', value: designSolution.stats.equilibriumErrorPercent, unit: '%', digits: 5 },
+          { label: 'Итераций PCG', value: designSolution.stats.iterations, digits: 0 },
+          { label: 'Относительная невязка', value: designSolution.stats.residual, digits: 8 },
+        ],
+      },
+      {
+        title: 'Подбор арматуры',
+        rows: [
+          rowMax('asBottomX', 'As снизу по X', 'Mx > 0'),
+          rowMax('asBottomY', 'As снизу по Y', 'My > 0'),
+          rowMax('asTopX', "A's сверху по X", 'Mx < 0'),
+          rowMax('asTopY', "A's сверху по Y", 'My < 0'),
+          { label: 'Конструктивный минимум 0,1%', value: design.minConstructiveCm2PerM, unit: 'см²/м', formula: '0,001·b·h0', digits: 2 },
+        ],
+      },
+    ];
+
+    return {
+      ok: true,
+      warnings,
+      figures: [
+        { title: 'Карта прогибов плиты', placement: 'after', svg: renderDeflectionMap(model, cells) },
+        { title: 'Карта моментов Mx, тс·м/м', placement: 'after', svg: renderMxMap(model, designSolution.cells) },
+        { title: 'Карта моментов My, тс·м/м', placement: 'after', svg: renderMyMap(model, designSolution.cells) },
+        { title: 'Требуемая арматура, см²/м', placement: 'after', svg: renderRebarComposite(model, design.cells) },
+      ],
+      notes: [
+        'Слои DXF: SLAB_CONTOUR — контур плиты; SLAB_OPENING — отверстия; SUP_COLUMN — колонны (точечная опора); SUP_PYLON — пилоны и SUP_WALL — стены (площадные опоры, обрезаются контуром плиты).',
+        'Нагрузки: LOAD_P_<qрасч>-<γf>, LOAD_D_<qрасч>-<γf>, LOAD_V_<qрасч>-<γf> — тс/м²; расчётное значение уже включает γf; нормативное восстанавливается как q/γf; совместимый слой LOAD_<q> — общая нагрузка с γf = 1.',
+        'МКЭ: 4-узловой элемент MITC4 (плита Рейсснера–Миндлина); для плит модуль деформации бетона E = 0,2·Eb (прогибы), Eb = 0,3·Eb (НДМ); сетка квадратная с шагом не более заданного и сгущением по характерным координатам.',
+        'Колонны — точечная связь w = 0 в центре тяжести; пилоны и стены — w = 0 в узлах внутри их контура, попавших на плиту; отверстия и свободный край — свободный край.',
+        'Подбор арматуры: полоса 1000 мм, h и a из исходных данных; отдельно по X и Y снизу (M > 0) и сверху (M < 0); метод предельных усилий (СП 63, п. 3.2.5–3.2.8) или НДМ; крутящий момент Mxy не учитывается; конструктивный минимум 0,1% b·h0.',
+        'Рекомендуемая сетка — минимальная по площади комбинация диаметра и шага 100–300 мм по ГОСТ 34028-2016, перекрывающая требуемую площадь и конструктивный минимум.',
+        'Собственный вес плиты в нагрузку из DXF не добавляется — задайте его слоем LOAD_P_...-... при необходимости.',
+      ],
+      groups,
+    };
+  },
+};

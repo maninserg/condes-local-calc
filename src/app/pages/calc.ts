@@ -63,9 +63,10 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
     badges.append(sectionBadge);
   }
 
+  const isManual = module.manualCompute === true;
   const auto = document.createElement('span');
   auto.className = 'badge';
-  auto.textContent = 'пересчёт автоматический';
+  auto.textContent = isManual ? 'расчёт по кнопке' : 'пересчёт автоматический';
   badges.append(auto);
 
   head.append(title, subtitle, badges);
@@ -82,6 +83,12 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
 
   const fields = createFields(module.params, options.initialValues);
 
+  const runButton = document.createElement('button');
+  runButton.type = 'button';
+  runButton.className = 'button calc-run';
+  runButton.textContent = 'Рассчитать';
+  if (!isManual) runButton.hidden = true;
+
   const toolbar = document.createElement('div');
   toolbar.className = 'toolbar';
 
@@ -95,7 +102,7 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
   hint.textContent = 'Печать и сохранение в PDF — на странице отчёта';
 
   toolbar.append(reportLink, hint);
-  inputPanel.append(inputTitle, fields.element, toolbar);
+  inputPanel.append(inputTitle, fields.element, runButton, toolbar);
 
   const resultsPanel = document.createElement('section');
   resultsPanel.className = 'panel';
@@ -188,6 +195,10 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
 
   const recalc = debounce(update, RECALC_DELAY_MS);
   const schedule = (): void => {
+    if (isManual) {
+      setStatus('Исходные данные изменились — нажмите «Рассчитать»', false);
+      return;
+    }
     setStatus('Пересчёт…', true);
     recalc();
   };
@@ -195,7 +206,26 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
   fields.element.addEventListener('input', schedule);
   fields.element.addEventListener('change', schedule);
 
-  update();
+  if (isManual) {
+    runButton.addEventListener('click', () => {
+      setStatus('Расчёт…', true);
+      runButton.disabled = true;
+      window.setTimeout(() => {
+        try {
+          update();
+        } finally {
+          runButton.disabled = false;
+        }
+      }, 20);
+    });
+    const notice = document.createElement('p');
+    notice.className = 'notice';
+    notice.textContent = 'Загрузите DXF, задайте параметры и нажмите «Рассчитать».';
+    host.replaceChildren(notice);
+    setStatus('Ожидание запуска расчёта', false);
+  } else {
+    update();
+  }
 
   return root;
 }

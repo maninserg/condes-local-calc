@@ -189,6 +189,37 @@ describe('производное поле (derived)', () => {
 });
 
 
+describe('поле файла', () => {
+  const fileParam: ParamDef = {
+    id: 'dxf',
+    label: 'Файл DXF плиты',
+    kind: 'file',
+    default: '',
+    hint: 'ASCII DXF',
+  };
+
+  it('строит выбор файла и кнопку-памятку рядом', () => {
+    const field = createField(fileParam);
+    const input = field.element.querySelector<HTMLInputElement>('input[type=file]');
+    const memo = field.element.querySelector<HTMLAnchorElement>('.file-field__memo');
+    expect(input).not.toBeNull();
+    expect(input?.accept).toContain('.dxf');
+    expect(memo?.textContent).toBe('Памятка по созданию DXF');
+    expect(memo?.getAttribute('href')).toBe('./dxf-memo.html');
+    expect(field.element.querySelector('.file-field__name')?.textContent).toBe('Файл не выбран');
+    expect(field.read()).toBe('');
+  });
+
+  it('хранит содержимое файла и обновляет подпись при setValue', () => {
+    const field = createField(fileParam);
+    field.setValue('0\nSECTION\n');
+    expect(field.read()).toBe('0\nSECTION\n');
+    expect(field.element.querySelector('.file-field__name')?.textContent).toBe('Файл загружен');
+    field.setDisabled(true);
+    expect(field.element.querySelector<HTMLInputElement>('input[type=file]')?.disabled).toBe(true);
+  });
+});
+
 describe('поле слоёв', () => {
   const layersParam: ParamDef = {
     id: 'floorLayers',

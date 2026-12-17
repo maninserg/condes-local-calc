@@ -62,6 +62,11 @@ export function validateValue(def: ParamDef, raw: ParamValue): ValidationIssue |
         ? { paramId: def.id, message: `«${def.label}»: поле не может быть пустым` }
         : null;
     }
+    case 'file': {
+      return String(raw).trim() === ''
+        ? { paramId: def.id, message: `«${def.label}»: загрузите файл` }
+        : null;
+    }
     case 'layers': {
       if (!Array.isArray(raw)) {
         return { paramId: def.id, message: `«${def.label}»: список слоёв не задан` };

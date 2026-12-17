@@ -896,3 +896,48 @@ a {
     break-inside: avoid;
   }
 }
+
+/* ---------- поле загрузки файла ---------- */
+
+.file-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.file-field__row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.file-field__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 7px 9px;
+  font-size: 12px;
+  font-family: var(--sans);
+}
+
+.file-field__memo {
+  flex: 0 0 auto;
+  padding: 7px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.file-field__name {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.file-field--disabled {
+  opacity: 0.65;
+}
+
+.calc-run {
+  width: 100%;
+  margin-top: 2px;
+}

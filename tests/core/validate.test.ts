@@ -24,6 +24,8 @@ const selectParam: ParamDef = {
 
 const textParam: ParamDef = { id: 'name', label: 'Объект', kind: 'text', default: '' };
 
+const fileParam: ParamDef = { id: 'dxf', label: 'DXF', kind: 'file', default: '' };
+
 const layersParam: ParamDef = {
   id: 'layers',
   label: 'Слои пола',
@@ -55,6 +57,12 @@ describe('validateValue', () => {
   it('требует непустой текст', () => {
     expect(validateValue(textParam, 'ЖК Северный')).toBeNull();
     expect(validateValue(textParam, '   ')?.message).toContain('не может быть пустым');
+  });
+
+  it('требует загруженный файл для поля file', () => {
+    expect(validateValue(fileParam, '0\nSECTION')).toBeNull();
+    expect(validateValue(fileParam, '')?.message).toContain('загрузите файл');
+    expect(validateValue(fileParam, '   ')?.message).toContain('загрузите файл');
   });
 
   it('проверяет список слоёв: толщина и удельный вес положительные', () => {
