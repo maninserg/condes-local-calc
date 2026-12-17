@@ -22,7 +22,10 @@ export type SlabDesignMethod = 'limit' | 'ndm';
 
 export interface DesignSection {
   readonly hMm: number;
-  readonly aMm: number;
+  /** Расстояние до центра нижней (растянутой при M > 0) арматуры, мм. */
+  readonly aBottomMm: number;
+  /** Расстояние до центра верхней (растянутой при M < 0) арматуры, мм. */
+  readonly aTopMm: number;
   readonly rb: number;
   readonly eb: number;
   /** Eb с коэффициентом 0,3 для плит (НДМ). */
@@ -80,8 +83,7 @@ interface MomentAreaPoint {
   readonly as: number;
 }
 
-function buildNdmTable(section: DesignSection): MomentAreaPoint[] {
-  const h0 = section.hMm - section.aMm;
+function buildNdmTable(section: DesignSection, h0: number): MomentAreaPoint[] {
   const h = section.hMm;
   const zb = h / 2 - h0;
   const xMin = (h0 * EB2) / (EB2 + ES2);
@@ -186,13 +188,18 @@ export function designSlabCells(
   section: DesignSection,
   method: SlabDesignMethod,
 ): DesignResult {
-  const h0 = section.hMm - section.aMm;
-  const minConstructiveMm2 = 0.001 * B * h0;
+  const h0Bottom = section.hMm - section.aBottomMm;
+  const h0Top = section.hMm - section.aTopMm;
+  const minBottomMm2 = 0.001 * B * h0Bottom;
+  const minTopMm2 = 0.001 * B * h0Top;
   const warnings: string[] = [];
-  const ndmTable = method === 'ndm' ? buildNdmTable(section) : [];
-  const maxNdm = ndmTable[ndmTable.length - 1]?.m ?? 0;
 
-  const limitAsMm2 = (mKnm: number): number => {
+  const ndmBottom = method === 'ndm' ? buildNdmTable(section, h0Bottom) : [];
+  const ndmTop = method === 'ndm' ? buildNdmTable(section, h0Top) : [];
+  const maxNdmBottom = ndmBottom[ndmBottom.length - 1]?.m ?? 0;
+  const maxNdmTop = ndmTop[ndmTop.length - 1]?.m ?? 0;
+
+  const limitAsMm2 = (h0: number, aComp: number, mKnm: number): number => {
     if (!(mKnm > 0)) return 0;
     const M = mKnm * 1e6;
     const alphaM = M / (section.rb * B * h0 * h0);
@@ -201,16 +208,20 @@ export function designSlabCells(
     if (alphaM <= alphaR) {
       return (section.rb * B * h0 * (1 - Math.sqrt(Math.max(0, 1 - 2 * alphaM)))) / section.rs;
     }
-    const aTop = section.aMm;
-    const asTop = (M - alphaR * section.rb * B * h0 * h0) / (section.rs * (h0 - aTop));
+    const asTop = (M - alphaR * section.rb * B * h0 * h0) / (section.rs * (h0 - aComp));
     warnings.push('Момент превышает граничное значение αR: требуется расчётная сжатая арматура.');
     return (section.rb * B * h0 * xiR) / section.rs + asTop;
   };
 
-  const requiredAsMm2 = (mKnm: number): number => {
+  const requiredBottomMm2 = (mKnm: number): number => {
     if (!(mKnm > 0)) return 0;
-    if (method === 'ndm') return invertNdm(ndmTable, mKnm * 1e6, maxNdm);
-    return limitAsMm2(mKnm);
+    if (method === 'ndm') return invertNdm(ndmBottom, mKnm * 1e6, maxNdmBottom);
+    return limitAsMm2(h0Bottom, section.aTopMm, mKnm);
+  };
+  const requiredTopMm2 = (mKnm: number): number => {
+    if (!(mKnm > 0)) return 0;
+    if (method === 'ndm') return invertNdm(ndmTop, mKnm * 1e6, maxNdmTop);
+    return limitAsMm2(h0Top, section.aBottomMm, mKnm);
   };
 
   const designed: DesignedCell[] = cells.map((c) => {
@@ -218,10 +229,10 @@ export function designSlabCells(
     const myKn = c.my * 9.80665;
     return {
       ...c,
-      asBottomX: requiredAsMm2(Math.max(0, mxKn)) / 100,
-      asTopX: requiredAsMm2(Math.max(0, -mxKn)) / 100,
-      asBottomY: requiredAsMm2(Math.max(0, myKn)) / 100,
-      asTopY: requiredAsMm2(Math.max(0, -myKn)) / 100,
+      asBottomX: requiredBottomMm2(Math.max(0, mxKn)) / 100,
+      asTopX: requiredTopMm2(Math.max(0, -mxKn)) / 100,
+      asBottomY: requiredBottomMm2(Math.max(0, myKn)) / 100,
+      asTopY: requiredTopMm2(Math.max(0, -myKn)) / 100,
     };
   });
 
@@ -234,14 +245,15 @@ export function designSlabCells(
     }
     const value = best?.[key] ?? 0;
     const at: [number, number] = [Math.round(best?.cx ?? 0), Math.round(best?.cy ?? 0)];
-    const needCm2 = Math.max(value, minConstructiveMm2 / 100);
+    const minMm2 = key.startsWith('asBottom') ? minBottomMm2 : minTopMm2;
+    const needCm2 = Math.max(value, minMm2 / 100);
     maxima[key] = { valueCm2PerM: value, atMm: at, recommended: recommendMesh(needCm2) };
   }
 
   return {
     cells: designed,
     maxima,
-    minConstructiveCm2PerM: minConstructiveMm2 / 100,
+    minConstructiveCm2PerM: minBottomMm2 / 100,
     warnings: [...new Set(warnings)],
   };
 }

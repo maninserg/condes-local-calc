@@ -67,7 +67,8 @@ export const slabDxf: CalcModule = {
       hint: 'ASCII DXF с согласованными слоями; расчёт выполняется по кнопке «Рассчитать»',
     },
     { id: 'h', label: 'Толщина плиты h', unit: 'мм', kind: 'number', default: 200, min: 50, max: 1000, step: 10 },
-    { id: 'a', label: 'Расстояние до центра арматуры a', unit: 'мм', kind: 'number', default: 27, min: 10, max: 100, step: 1 },
+    { id: 'a', label: 'Расстояние до центра нижней арматуры a', unit: 'мм', kind: 'number', default: 27, min: 10, max: 100, step: 1 },
+    { id: 'aTop', label: 'Расстояние до центра верхней арматуры a’', unit: 'мм', kind: 'number', default: 27, min: 10, max: 100, step: 1 },
     {
       id: 'concrete',
       label: 'Класс бетона',
@@ -108,6 +109,7 @@ export const slabDxf: CalcModule = {
 
     const hMm = num(values, 'h');
     const aMm = num(values, 'a');
+    const aTopMm = num(values, 'aTop');
     const meshStep = num(values, 'meshStep');
     const methodRaw = String(values.method ?? 'limit');
     const concrete = CONCRETE[String(values.concrete ?? '')];
@@ -116,7 +118,10 @@ export const slabDxf: CalcModule = {
     if (methodRaw !== 'limit' && methodRaw !== 'ndm') return failure('Неизвестный метод подбора арматуры.');
     if (!Number.isFinite(hMm) || hMm < 50) return failure('Толщина плиты должна быть не менее 50 мм.');
     if (!Number.isFinite(aMm) || aMm <= 0 || aMm >= hMm / 2) {
-      return failure('Расстояние a должно быть больше 0 и меньше половины толщины плиты.');
+      return failure('Расстояние a до нижней арматуры должно быть больше 0 и меньше половины толщины плиты.');
+    }
+    if (!Number.isFinite(aTopMm) || aTopMm <= 0 || aTopMm >= hMm / 2) {
+      return failure('Расстояние a’ до верхней арматуры должно быть больше 0 и меньше половины толщины плиты.');
     }
     if (!Number.isFinite(meshStep) || meshStep < 100) return failure('Шаг сетки должен быть не менее 100 мм.');
 
@@ -146,7 +151,8 @@ export const slabDxf: CalcModule = {
       cells,
       {
         hMm,
-        aMm,
+        aBottomMm: aMm,
+        aTopMm,
         rb: concrete.rb,
         eb: concrete.eb,
         ebNdm: concrete.eb * 0.3,
@@ -288,7 +294,7 @@ export const slabDxf: CalcModule = {
         'Нагрузки: LOAD_P_<qрасч>-<γf>, LOAD_D_<qрасч>-<γf>, LOAD_V_<qрасч>-<γf> — тс/м²; расчётное значение уже включает γf; нормативное восстанавливается как q/γf; совместимый слой LOAD_<q> — общая нагрузка с γf = 1.',
         'МКЭ: 4-узловой элемент MITC4 (плита Рейсснера–Миндлина); для плит модуль деформации бетона E = 0,2·Eb (прогибы), Eb = 0,3·Eb (НДМ); сетка квадратная с шагом не более заданного и сгущением по характерным координатам.',
         'Колонны — точечная связь w = 0 в центре тяжести; пилоны и стены — w = 0 в узлах внутри их контура, попавших на плиту; отверстия и свободный край — свободный край.',
-        'Подбор арматуры: полоса 1000 мм, h и a из исходных данных; отдельно по X и Y снизу (M > 0) и сверху (M < 0); метод предельных усилий (СП 63, п. 3.2.5–3.2.8) или НДМ; крутящий момент Mxy не учитывается; конструктивный минимум 0,1% b·h0.',
+        'Подбор арматуры: полоса 1000 мм, h, a (нижняя) и a’ (верхняя) из исходных данных; h0 = h − a для нижней арматуры и h0 = h − a’ для верхней; отдельно по X и Y снизу (M > 0) и сверху (M < 0); метод предельных усилий (СП 63, п. 3.2.5–3.2.8) или НДМ; крутящий момент Mxy не учитывается; конструктивный минимум 0,1% b·h0.',
         'Рекомендуемая сетка — минимальная по площади комбинация диаметра и шага 100–300 мм по ГОСТ 34028-2016, перекрывающая требуемую площадь и конструктивный минимум.',
         'Собственный вес плиты в нагрузку из DXF не добавляется — задайте его слоем LOAD_P_...-... при необходимости.',
       ],

@@ -168,7 +168,7 @@ describe('подбор арматуры и рекомендации', () => {
     };
     const res = designSlabCells(
       [base],
-      { hMm: 200, aMm: 27, rb: 14.5, eb: 30000, ebNdm: 9000, rs: 435, es: 200000 },
+      { hMm: 200, aBottomMm: 27, aTopMm: 27, rb: 14.5, eb: 30000, ebNdm: 9000, rs: 435, es: 200000 },
       'limit',
     );
     const cell = res.cells[0];
@@ -177,6 +177,23 @@ describe('подбор арматуры и рекомендации', () => {
     expect(cell?.asBottomY).toBeCloseTo(0.71, 1);
     expect(cell?.asTopY).toBe(0);
     expect(res.minConstructiveCm2PerM).toBeCloseTo(1.73, 2);
+  });
+
+  it('расстояния a и a’ учитываются раздельно для нижней и верхней арматуры', () => {
+    const base: FeaCell = {
+      x0: 0, x1: 500, y0: 0, y1: 500, cx: 250, cy: 250,
+      w: 0, mx: 1.0, my: 0, mxy: 0, q: 2,
+    };
+    const sec = { hMm: 200, rb: 14.5, eb: 30000, ebNdm: 9000, rs: 435, es: 200000 };
+    const def = designSlabCells([base], { ...sec, aBottomMm: 27, aTopMm: 27 }, 'limit');
+    const noBottomChange = designSlabCells([base], { ...sec, aBottomMm: 27, aTopMm: 50 }, 'limit');
+    const noTopChange = designSlabCells([base], { ...sec, aBottomMm: 50, aTopMm: 27 }, 'limit');
+    expect(noBottomChange.cells[0]?.asBottomX).toBeCloseTo(def.cells[0]?.asBottomX ?? 0, 6);
+    expect(noTopChange.cells[0]?.asBottomX).toBeGreaterThan(def.cells[0]?.asBottomX ?? 0);
+    const negCell: FeaCell = { ...base, mx: -1.0 };
+    const dNeg = designSlabCells([negCell], { ...sec, aBottomMm: 27, aTopMm: 27 }, 'limit');
+    const tNeg = designSlabCells([negCell], { ...sec, aBottomMm: 27, aTopMm: 50 }, 'limit');
+    expect(tNeg.cells[0]?.asTopX).toBeGreaterThan(dNeg.cells[0]?.asTopX ?? 0);
   });
 
   it('recommendMesh подбирает минимальную сетку по сортаменту', () => {
@@ -190,6 +207,8 @@ describe('подбор арматуры и рекомендации', () => {
   it('некорректные параметры отвергаются', () => {
     expect(slabDxf.compute(values({ h: 0 })).ok).toBe(false);
     expect(slabDxf.compute(values({ a: 0 })).ok).toBe(false);
+    expect(slabDxf.compute(values({ aTop: 0 })).ok).toBe(false);
+    expect(slabDxf.compute(values({ aTop: 100, h: 200 })).ok).toBe(false);
     expect(slabDxf.compute(values({ a: 100, h: 200 })).ok).toBe(false);
     expect(slabDxf.compute(values({ concrete: 'B99' })).ok).toBe(false);
     expect(slabDxf.compute(values({ rebar: 'A999' })).ok).toBe(false);
