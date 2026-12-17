@@ -55,12 +55,24 @@
       .checklist li { list-style: none; margin-left: -18px; }
       .checklist li::before { content: "☐ "; color: var(--accent); }
       a { color: var(--accent); }
+      .download-link {
+        display: inline-block;
+        padding: 10px 16px;
+        border-radius: 8px;
+        background: var(--accent);
+        color: #fff;
+        font-weight: 600;
+        font-size: 14px;
+        text-decoration: none;
+      }
+      .download-link:hover { background: #155f9e; }
     </style>
   </head>
   <body>
     <main>
       <h1>Памятка по созданию DXF для расчёта плиты перекрытия</h1>
       <p class="lead">Формат файла, обязательные слои и правила геометрии для модуля «Плита перекрытия по DXF: МКЭ и подбор арматуры».</p>
+      <p><a class="download-link" href="./sample-slab.dxf" download="Плита.dxf">Скачать тестовый DXF (Плита.dxf)</a></p>
 
       <h2>1. Общие требования к файлу</h2>
       <ul>
