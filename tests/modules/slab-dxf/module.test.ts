@@ -158,13 +158,6 @@ describe('полный расчёт тестовой плиты', () => {
     expect(rowNumber("A's сверху по Y", vNdm)).toBeCloseTo(1.7, 1);
   });
 
-  it('множитель нагрузок ×3 увеличивает моменты и прогибы в 3 раза', () => {
-    const v3 = values({ loadFactor: 3 });
-    const r = calc(v3);
-    expect(r.ok).toBe(true);
-    expect(rowNumber('Максимальный прогиб w', v3)).toBeCloseTo(6.38, 1);
-    expect(rowNumber('Mx min', v3)).toBeCloseTo(-4.485, 2);
-  });
 });
 
 describe('подбор арматуры и рекомендации', () => {
@@ -202,6 +195,5 @@ describe('подбор арматуры и рекомендации', () => {
     expect(slabDxf.compute(values({ rebar: 'A999' })).ok).toBe(false);
     expect(slabDxf.compute(values({ method: 'idk' })).ok).toBe(false);
     expect(slabDxf.compute(values({ meshStep: 50 })).ok).toBe(false);
-    expect(slabDxf.compute(values({ loadFactor: 0 })).ok).toBe(false);
   });
 });

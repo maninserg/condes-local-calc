@@ -31,7 +31,6 @@ function meshText(rec: { d: number; spacing: number; areaCm2: number } | null): 
 function loadSumAt(
   model: ParsedSlabDxf,
   mode: 'design' | 'norm',
-  factor: number,
 ): (xMm: number, yMm: number) => number {
   return (xMm, yMm) => {
     let q = 0;
@@ -39,7 +38,7 @@ function loadSumAt(
       if (!pointInPolygon(xMm, yMm, load.polygon.pts)) continue;
       q += mode === 'design' ? load.qDesign : load.qNorm;
     }
-    return q * factor;
+    return q;
   };
 }
 
@@ -94,7 +93,6 @@ export const slabDxf: CalcModule = {
       ],
     },
     { id: 'meshStep', label: 'Максимальный шаг сетки', unit: 'мм', kind: 'number', default: 500, min: 200, max: 1500, step: 50 },
-    { id: 'loadFactor', label: 'Множитель нагрузок', kind: 'number', default: 1, min: 0.1, max: 10, step: 0.1 },
   ],
 
   /**
@@ -111,7 +109,6 @@ export const slabDxf: CalcModule = {
     const hMm = num(values, 'h');
     const aMm = num(values, 'a');
     const meshStep = num(values, 'meshStep');
-    const factor = num(values, 'loadFactor');
     const methodRaw = String(values.method ?? 'limit');
     const concrete = CONCRETE[String(values.concrete ?? '')];
     const rebar = REBAR[String(values.rebar ?? '')];
@@ -122,7 +119,6 @@ export const slabDxf: CalcModule = {
       return failure('Расстояние a должно быть больше 0 и меньше половины толщины плиты.');
     }
     if (!Number.isFinite(meshStep) || meshStep < 100) return failure('Шаг сетки должен быть не менее 100 мм.');
-    if (!Number.isFinite(factor) || factor <= 0) return failure('Множитель нагрузок должен быть положительным.');
 
     const eMpa = concrete.eb * 0.2; // для плит: E = 0,2·Eb
     const designSolution = solveSlabFea(model, {
@@ -130,7 +126,7 @@ export const slabDxf: CalcModule = {
       eMpa,
       nu: 0.2,
       meshStepMm: meshStep,
-      qAt: loadSumAt(model, 'design', factor),
+      qAt: loadSumAt(model, 'design'),
     });
     const allGammaOne = model.loads.every((l) => Math.abs(l.gammaF - 1) < 1e-9);
     const normSolution = allGammaOne
@@ -140,7 +136,7 @@ export const slabDxf: CalcModule = {
           eMpa,
           nu: 0.2,
           meshStepMm: meshStep,
-          qAt: loadSumAt(model, 'norm', factor),
+          qAt: loadSumAt(model, 'norm'),
         });
     const cells = designSolution.cells.map((c, i) => ({
       ...c,
@@ -228,7 +224,6 @@ export const slabDxf: CalcModule = {
             digits: 2,
           },
           { label: 'Метод подбора арматуры', value: methodLabel },
-          { label: 'Множитель нагрузок', value: factor, digits: 2 },
         ],
       },
       {
