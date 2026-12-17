@@ -131,8 +131,14 @@ describe('renderCalcPage', () => {
     expect(page.querySelector('.results__status')?.textContent).toContain('нажмите «Рассчитать»');
 
     button?.click();
+    const report = page.querySelector<HTMLAnchorElement>('.toolbar a.button');
+    expect(button?.disabled).toBe(true);
+    expect(report?.getAttribute('aria-disabled')).toBe('true');
+    expect(report?.classList.contains('button--disabled')).toBe(true);
     vi.advanceTimersByTime(50);
     expect(compute).toHaveBeenCalledTimes(1);
+    expect(button?.disabled).toBe(false);
+    expect(report?.getAttribute('aria-disabled')).toBeNull();
     expect(page.querySelector('.card__value')?.textContent).toBe('1,0');
   });
 

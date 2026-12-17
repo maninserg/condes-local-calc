@@ -96,6 +96,9 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
   reportLink.className = 'button';
   reportLink.href = routeToHash({ kind: 'report', id: module.id });
   reportLink.textContent = 'Подробный отчёт';
+  reportLink.addEventListener('click', (event) => {
+    if (reportLink.getAttribute('aria-disabled') === 'true') event.preventDefault();
+  });
 
   const hint = document.createElement('span');
   hint.className = 'toolbar__hint';
@@ -206,15 +209,22 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
   fields.element.addEventListener('input', schedule);
   fields.element.addEventListener('change', schedule);
 
+  const setBusy = (busy: boolean): void => {
+    runButton.disabled = busy;
+    reportLink.classList.toggle('button--disabled', busy);
+    if (busy) reportLink.setAttribute('aria-disabled', 'true');
+    else reportLink.removeAttribute('aria-disabled');
+  };
+
   if (isManual) {
     runButton.addEventListener('click', () => {
       setStatus('Расчёт…', true);
-      runButton.disabled = true;
+      setBusy(true);
       window.setTimeout(() => {
         try {
           update();
         } finally {
-          runButton.disabled = false;
+          setBusy(false);
         }
       }, 20);
     });
