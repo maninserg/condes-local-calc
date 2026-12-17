@@ -240,7 +240,7 @@ describe('дополнительное армирование с отсечён�
   });
 
   it('описывает блок и четыре плана армирования с диаметром и шагом', () => {
-    expect(slabDxf.extra?.label).toBe('Дополнительное армирование');
+    expect(slabDxf.extra?.label).toBe('Карты доп.армирования');
     expect(slabDxf.extra?.actionLabel).toBe('Отрисовать');
     const groups = slabDxf.extra?.groups ?? [];
     expect(groups.map((g) => g.id)).toEqual(['asBottomX', 'asBottomY', 'asTopX', 'asTopY']);

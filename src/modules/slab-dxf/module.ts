@@ -255,7 +255,7 @@ export const slabDxf: CalcModule = {
 
   /** Блок дополнительного армирования: четыре плана с выбором диаметра и шага. */
   extra: {
-    label: 'Дополнительное армирование',
+    label: 'Карты доп.армирования',
     actionLabel: 'Отрисовать',
     groups: EXTRA_PLANS.map((plan) => ({
       id: plan.id,
