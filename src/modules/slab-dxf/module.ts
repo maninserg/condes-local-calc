@@ -12,7 +12,7 @@ import { CONCRETE, REBAR } from '../ndm-bending/module';
 import { designSlabCells } from './design';
 import { parseLoadLayer, parseSlabDxf, pointInPolygon, type ParsedSlabDxf } from './dxf';
 import { solveSlabFea, TF_TO_KN } from './fea';
-import { renderDeflectionMap, renderMxMap, renderMyMap, renderRebarComposite } from './svg';
+import { renderDeflectionMap, renderInputDiagram, renderMxMap, renderMyMap, renderRebarComposite } from './svg';
 
 function num(values: ParamValues, id: string): number {
   const raw = values[id];
@@ -284,6 +284,7 @@ export const slabDxf: CalcModule = {
       ok: true,
       warnings,
       figures: [
+        { title: 'Исходные данные: геометрия, опоры и нагрузки', placement: 'top', svg: renderInputDiagram(model) },
         { title: 'Карта прогибов плиты', placement: 'after', svg: renderDeflectionMap(model, cells) },
         { title: 'Карта моментов Mx, тс·м/м', placement: 'after', svg: renderMxMap(model, designSolution.cells) },
         { title: 'Карта моментов My, тс·м/м', placement: 'after', svg: renderMyMap(model, designSolution.cells) },

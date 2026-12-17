@@ -85,7 +85,8 @@ function renderMapSvg(
   const parts: string[] = [];
   parts.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`);
   const clipD = [dPath(slabPts), ...model.openings.map((o) => dPath(o.pts))].join(' ');
-  parts.push(`<defs><clipPath id="slabclip"><path d="${clipD}" clip-rule="evenodd"/></clipPath></defs>`);
+  const clipId = `slabclip-${String(field)}`;
+  parts.push(`<defs><clipPath id="${clipId}"><path d="${clipD}" clip-rule="evenodd"/></clipPath></defs>`);
   parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/>`);
   parts.push(
     `<text x="${padL}" y="30" font-family="Helvetica, Arial, sans-serif" font-size="19" font-weight="bold" fill="#142a40">${esc(title)}</text>`,
@@ -93,7 +94,7 @@ function renderMapSvg(
   parts.push(
     `<text x="${padL}" y="52" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#64768a">B25, h = 200 мм; E = 0,2·Eb для прогибов; Eb = 0,3·Eb для НДМ; моменты — тс·м/м</text>`,
   );
-  parts.push('<g clip-path="url(#slabclip)">');
+  parts.push(`<g clip-path="url(#${clipId})">`);
   for (const c of cells) {
     const pts: Pt[] = [
       [c.x0, c.y0],
@@ -186,4 +187,114 @@ export function renderRebarComposite(model: ParsedSlabDxf, cells: readonly Desig
     );
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${2 * W} ${2 * H}" width="${2 * W}" height="${2 * H}"><rect x="0" y="0" width="${2 * W}" height="${2 * H}" fill="#fff"/>${nested.join('')}</svg>`;
+}
+
+
+/** Схема исходных данных: контур плиты, отверстия, опоры и нагрузки. */
+export function renderInputDiagram(model: ParsedSlabDxf): string {
+  const W = 1200;
+  const H = 700;
+  const slabPts = model.slab.pts;
+  const xs = slabPts.map((p) => p[0]);
+  const ys = slabPts.map((p) => p[1]);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  const padL = 50;
+  const padR = 300;
+  const padT = 70;
+  const padB = 45;
+  const k = Math.min((W - padL - padR) / (maxX - minX), (H - padT - padB) / (maxY - minY));
+  const ox = padL + (W - padL - padR - (maxX - minX) * k) / 2;
+  const oy = padT + maxY * k + (H - padT - padB - (maxY - minY) * k) / 2;
+  const X = (x: number): number => ox + x * k;
+  const Y = (y: number): number => oy - y * k;
+  const dPath = (pts: readonly Pt[]): string =>
+    `M ${pts.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' L ')} Z`;
+  const parts: string[] = [];
+  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`);
+  const clipD = [dPath(slabPts), ...model.openings.map((o) => dPath(o.pts))].join(' ');
+  parts.push(`<defs><clipPath id="slabclip-input"><path d="${clipD}" clip-rule="evenodd"/></clipPath></defs>`);
+  parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/>`);
+  parts.push(
+    `<text x="${padL}" y="30" font-family="Helvetica, Arial, sans-serif" font-size="19" font-weight="bold" fill="#142a40">Схема исходных данных по DXF</text>`,
+  );
+  parts.push(
+    `<text x="${padL}" y="52" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#64768a">Контур плиты, отверстия, опоры и нагрузки (слои SLAB_/SUP_/LOAD_)</text>`,
+  );
+  // плита
+  parts.push(`<path d="${dPath(slabPts)}" fill="#eef5fb" stroke="#142a40" stroke-width="2"/>`);
+  // нагрузки
+  const loadColors: Record<string, { fill: string; stroke: string }> = {
+    P: { fill: 'rgba(100,118,138,0.20)', stroke: '#64768a' },
+    D: { fill: 'rgba(18,180,214,0.20)', stroke: '#0b7f97' },
+    V: { fill: 'rgba(240,160,40,0.22)', stroke: '#a15c00' },
+    TOTAL: { fill: 'rgba(27,115,187,0.16)', stroke: '#1b73bb' },
+  };
+  parts.push('<g clip-path="url(#slabclip-input)">');
+  for (const load of model.loads) {
+    const colors = loadColors[load.category] ?? loadColors.TOTAL;
+    parts.push(
+      `<path d="${dPath(load.polygon.pts)}" fill="${colors?.fill ?? 'rgba(27,115,187,0.16)'}" stroke="${colors?.stroke ?? '#1b73bb'}" stroke-width="1.2" stroke-dasharray="5 4"/>`,
+    );
+  }
+  parts.push('</g>');
+  // отверстия
+  for (const o of model.openings) {
+    parts.push(`<path d="${dPath(o.pts)}" fill="#fff" stroke="#64768a" stroke-width="1.6"/>`);
+  }
+  // стены и пилоны (контуры, обрезаются плитой естественно)
+  for (const s of model.walls) {
+    parts.push(`<path d="${dPath(s.pts)}" fill="rgba(45,124,49,0.45)" stroke="#2d7c31" stroke-width="1.6"/>`);
+  }
+  for (const s of model.pylons) {
+    parts.push(`<path d="${dPath(s.pts)}" fill="rgba(230,145,56,0.55)" stroke="#a15c00" stroke-width="1.6"/>`);
+  }
+  for (const s of model.columns) {
+    parts.push(
+      `<circle cx="${X(s.centroid[0]).toFixed(1)}" cy="${Y(s.centroid[1]).toFixed(1)}" r="4.5" fill="#c0392b" stroke="#fff" stroke-width="1"/>`,
+    );
+  }
+  // подписи нагрузок
+  for (const load of model.loads) {
+    const c = load.polygon.centroid;
+    const cat = load.category === 'TOTAL' ? '' : `${load.category}: `;
+    const label = `${cat}${load.qDesign.toFixed(2)} тс/м²`;
+    parts.push(
+      `<text x="${X(c[0]).toFixed(1)}" y="${Y(c[1]).toFixed(1)}" text-anchor="middle" font-family="Helvetica" font-size="11" font-weight="bold" fill="#155f9e" stroke="#fff" stroke-width="3" paint-order="stroke">${esc(label)}</text>`,
+    );
+  }
+  // легенда справа
+  const lx = W - padR + 24;
+  let ly = 88;
+  const line = (text: string, color = '#142a40', size = 12, bold = false): void => {
+    parts.push(
+      `<text x="${lx}" y="${ly}" font-family="Helvetica, Arial, sans-serif" font-size="${size}" ${bold ? 'font-weight="bold"' : ''} fill="${color}">${esc(text)}</text>`,
+    );
+    ly += 18;
+  };
+  line('Исходные данные', '#142a40', 14, true);
+  line(`Плита: ${model.slab.areaM2.toFixed(2)} м²`, '#142a40', 12);
+  line(`Проёмы: ${model.openings.length} (${(model.slab.areaM2 - model.netAreaM2).toFixed(2)} м²)`, '#142a40', 12);
+  line(`Чистая площадь: ${model.netAreaM2.toFixed(2)} м²`, '#142a40', 12);
+  ly += 6;
+  line('Опоры', '#142a40', 12, true);
+  line(`● колонны: ${model.columns.length}`, '#c0392b', 12);
+  line(`▭ пилоны: ${model.pylons.length}`, '#a15c00', 12);
+  line(`▭ стены: ${model.walls.length}`, '#2d7c31', 12);
+  ly += 6;
+  line('Нагрузки', '#142a40', 12, true);
+  const seen = new Set<string>();
+  for (const load of model.loads) {
+    if (seen.has(load.layer)) continue;
+    seen.add(load.layer);
+    const g = load.gammaF !== 1 ? `, γf=${load.gammaF.toFixed(2)}` : '';
+    line(`${load.layer}: ${load.qDesign.toFixed(2)} тс/м²${g}`, '#155f9e', 11);
+  }
+  parts.push(
+    `<text x="${padL}" y="${H - 12}" font-family="Helvetica" font-size="10" fill="#64768a">Схема построена по координатам из DXF; красные точки — колонны; оранжевый — пилоны; зелёный — стена; пунктир — области нагрузок</text>`,
+  );
+  parts.push('</svg>');
+  return parts.join('');
 }

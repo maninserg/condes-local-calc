@@ -140,14 +140,20 @@ describe('полный расчёт тестовой плиты', () => {
     expect(String(row("A's сверху по X", v)?.formula)).toContain('реком.');
   });
 
-  it('строит четыре SVG-карты результатов', () => {
-    expect(result.figures).toHaveLength(4);
-    for (const figure of result.figures ?? []) {
+  it('строит схему исходных данных вверху и четыре SVG-карты результатов', () => {
+    expect(result.figures).toHaveLength(5);
+    const input = result.figures?.[0];
+    expect(input?.placement).toBe('top');
+    expect(input?.svg).toContain('Схема исходных данных по DXF');
+    expect(input?.svg).toContain('1.50 тс/м²');
+    expect(input?.svg).toContain('колонны: 6');
+    expect(input?.svg).toContain('пилоны: 8');
+    for (const figure of result.figures?.slice(1) ?? []) {
       expect(figure.svg).toContain('<svg');
       expect(figure.placement).toBe('after');
     }
-    expect(result.figures?.[0]?.svg).toContain('Прогибы плиты');
-    expect(result.figures?.[3]?.svg).toContain('As снизу по X');
+    expect(result.figures?.[1]?.svg).toContain('Прогибы плиты');
+    expect(result.figures?.[4]?.svg).toContain('As снизу по X');
   });
 
   it('режим НДМ использует Eb = 0,3·Eb и даёт близкие площади', () => {
