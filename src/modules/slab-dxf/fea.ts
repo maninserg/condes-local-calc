@@ -1,23 +1,26 @@
 /**
- * Линейно-упругий МКЭ-расчёт плиты перекрытия (MITC4, теория Рейсснера–Миндлина).
+ * МКЭ плиты перекрытия на нерегулярной треугольной сетке:
+ * тонкая плита Кирхгофа, 3-узловой элемент Морли (DOF: w в вершинах и
+ * нормальный поворот ∂w/∂n в серединах сторон).
  *
- * Сетка квадовая, сгущение по всем характерным координатам геометрии и шагом
- * не более meshStepMm. Колонны — точечное w = 0 в центре; пилоны и стены —
- * w = 0 в узлах внутри контура (обрезается плитой автоматически).
+ * Колонны — точечное w = 0 в центре; пилоны и стены — w = 0 в узлах внутри
+ * контура (обрезается плитой автоматически); прогибы при E = 0,2·Eb,
+ * моменты в тс·м/м.
  */
 
 import type { ParsedSlabDxf, Pt } from './dxf';
-import { pointInOrOn, pointInPolygon } from './dxf';
+import { pointInOrOn } from './dxf';
+import { buildSlabMesh } from './mesh';
 
 export const TF_TO_KN = 9.80665;
 const KNM_TO_TM = 1 / TF_TO_KN;
-const SHEAR_CORRECTION = 5 / 6;
 
 export interface FeaOptions {
   readonly thicknessMm: number;
-  /** Модуль деформации для плиты (уже с коэффициентом для плит), МПа. */
+  /** Модуль деформации для плиты (с коэффициентом для плит), МПа. */
   readonly eMpa: number;
   readonly nu: number;
+  /** Максимальный размер стороны КЭ, мм. */
   readonly meshStepMm: number;
   /** Нагрузка в точке (x, y в мм), тс/м². */
   readonly qAt: (xMm: number, yMm: number) => number;
@@ -30,7 +33,9 @@ export interface FeaCell {
   readonly y1: number;
   readonly cx: number;
   readonly cy: number;
-  /** Прогиб в центре (среднее узлов), мм. */
+  /** Вершины треугольника в мм (для карт). */
+  readonly pts?: readonly Pt[];
+  /** Прогиб в центре (среднее вершин), мм. */
   readonly w: number;
   /** Изгибающие моменты, тс·м/м. */
   readonly mx: number;
@@ -55,133 +60,193 @@ export interface FeaStats {
   readonly minMx: number;
   readonly maxMy: number;
   readonly minMy: number;
+  readonly maxElementSizeMm: number;
+  readonly minElementSizeMm: number;
+}
+
+export interface FeaMesh {
+  readonly nodesMm: readonly Pt[];
+  readonly triangles: readonly [number, number, number][];
+  readonly maxEdgeMm: number;
+  readonly minEdgeMm: number;
+  readonly areaM2: number;
 }
 
 export interface FeaSolution {
   readonly cells: readonly FeaCell[];
   readonly stats: FeaStats;
+  readonly mesh: FeaMesh;
 }
 
 interface PlateProps {
-  readonly Db: readonly [number, number, number, number, number, number, number, number, number];
-  readonly shear: number;
+  readonly D: number;
+  readonly Db: [number, number, number, number, number, number, number, number, number];
 }
 
 function plateProps(eMpa: number, thicknessMm: number, nu: number): PlateProps {
   const hM = thicknessMm / 1000;
   const eKpa = eMpa * 1000; // кН/м²
   const D = (eKpa * hM ** 3) / (12 * (1 - nu * nu));
-  const G = eKpa / (2 * (1 + nu));
-  const shear = SHEAR_CORRECTION * G * hM;
   return {
+    D,
     Db: [D, D * nu, 0, D * nu, D, 0, 0, 0, (D * (1 - nu)) / 2],
-    shear,
   };
 }
 
-function shape(xi: number, eta: number): {
-  N: [number, number, number, number];
-  Nxi: [number, number, number, number];
-  Neta: [number, number, number, number];
-} {
-  return {
-    N: [
-      ((1 - xi) * (1 - eta)) / 4,
-      ((1 + xi) * (1 - eta)) / 4,
-      ((1 + xi) * (1 + eta)) / 4,
-      ((1 - xi) * (1 + eta)) / 4,
-    ],
-    Nxi: [-(1 - eta) / 4, (1 - eta) / 4, (1 + eta) / 4, -(1 + eta) / 4],
-    Neta: [-(1 - xi) / 4, -(1 + xi) / 4, (1 + xi) / 4, (1 - xi) / 4],
-  };
+function orient(a: Pt, b: Pt, c: Pt): number {
+  return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 }
 
-function elementMatrices(a: number, b: number, props: PlateProps): Float64Array {
-  const { Db, shear } = props;
-  const side = (xi: number, eta: number): { bsx: Float64Array; bsy: Float64Array } => {
-    const { N, Nxi, Neta } = shape(xi, eta);
-    const bsx = new Float64Array(12);
-    const bsy = new Float64Array(12);
-    for (let i = 0; i < 4; i += 1) {
-      const dNdx = ((Nxi[i] ?? 0) * 2) / a;
-      const dNdy = ((Neta[i] ?? 0) * 2) / b;
-      const k = 3 * i;
-      bsx[k] = dNdx;
-      bsx[k + 1] = N[i] ?? 0;
-      bsy[k] = dNdy;
-      bsy[k + 2] = N[i] ?? 0;
+/** Обращение матрицы 6×6 методом Гаусса с выбором главного элемента. */
+function invert6(m: number[][]): number[][] | null {
+  const n = 6;
+  const a: number[][] = m.map((row, i) => [...row, ...Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))]);
+  for (let col = 0; col < n; col += 1) {
+    let pivot = col;
+    for (let r = col + 1; r < n; r += 1) {
+      if (Math.abs(a[r]?.[col] ?? 0) > Math.abs(a[pivot]?.[col] ?? 0)) pivot = r;
     }
-    return { bsx, bsy };
-  };
-  const bottom = side(0, -1);
-  const top = side(0, 1);
-  const left = side(-1, 0);
-  const right = side(1, 0);
-  const K = new Float64Array(144);
-  const gp = [-1 / Math.sqrt(3), 1 / Math.sqrt(3)];
-  const detJ = (a * b) / 4;
-  for (const xi of gp) {
-    for (const eta of gp) {
-      const { Nxi, Neta } = shape(xi, eta);
-      const Bb = new Float64Array(36);
-      for (let i = 0; i < 4; i += 1) {
-        const dNdx = ((Nxi[i] ?? 0) * 2) / a;
-        const dNdy = ((Neta[i] ?? 0) * 2) / b;
-        const k = 3 * i;
-        Bb[k + 1] = dNdx;
-        Bb[12 + k + 2] = dNdy;
-        Bb[24 + k + 1] = dNdy;
-        Bb[24 + k + 2] = dNdx;
-      }
-      const Bs = new Float64Array(24);
-      for (let j = 0; j < 12; j += 1) {
-        Bs[j] = ((1 - eta) / 2) * (bottom.bsx[j] ?? 0) + ((1 + eta) / 2) * (top.bsx[j] ?? 0);
-        Bs[12 + j] = ((1 - xi) / 2) * (left.bsy[j] ?? 0) + ((1 + xi) / 2) * (right.bsy[j] ?? 0);
-      }
-      const DBb = new Float64Array(36);
-      for (let r = 0; r < 3; r += 1) {
-        for (let c = 0; c < 12; c += 1) {
-          let s = 0;
-          for (let k = 0; k < 3; k += 1) s += (Db[r * 3 + k] ?? 0) * (Bb[k * 12 + c] ?? 0);
-          DBb[r * 12 + c] = s;
-        }
-      }
-      for (let r = 0; r < 12; r += 1) {
-        for (let c = 0; c < 12; c += 1) {
-          let val = 0;
-          for (let k = 0; k < 3; k += 1) val += (Bb[k * 12 + r] ?? 0) * (DBb[k * 12 + c] ?? 0);
-          val += (Bs[r] ?? 0) * shear * (Bs[c] ?? 0);
-          val += (Bs[12 + r] ?? 0) * shear * (Bs[12 + c] ?? 0);
-          K[r * 12 + c] = (K[r * 12 + c] ?? 0) + val * detJ;
-        }
-      }
+    const row = a[pivot];
+    if (!row || Math.abs(row[col] ?? 0) < 1e-14) return null;
+    if (pivot !== col) {
+      const tmp = a[col];
+      a[col] = row;
+      a[pivot] = tmp ?? [];
+    }
+    const pivotRow = a[col]!;
+    const div = pivotRow[col] ?? 1;
+    for (let j = 0; j < 2 * n; j += 1) pivotRow[j] = (pivotRow[j] ?? 0) / div;
+    for (let r = 0; r < n; r += 1) {
+      if (r === col) continue;
+      const cur = a[r]!;
+      const factor = cur[col] ?? 0;
+      if (Math.abs(factor) < 1e-18) continue;
+      for (let j = 0; j < 2 * n; j += 1) cur[j] = (cur[j] ?? 0) - factor * (pivotRow[j] ?? 0);
     }
   }
-  return K;
+  return a.map((row) => row.slice(n));
 }
 
-function centerMoments(dLocal: Float64Array, a: number, b: number, Db: readonly number[]): {
-  mx: number;
-  my: number;
-  mxy: number;
-} {
-  const { Nxi, Neta } = shape(0, 0);
-  let kx = 0;
-  let ky = 0;
-  let kxy = 0;
-  for (let i = 0; i < 4; i += 1) {
-    const dNdx = ((Nxi[i] ?? 0) * 2) / a;
-    const dNdy = ((Neta[i] ?? 0) * 2) / b;
-    const px = dLocal[3 * i + 1] ?? 0;
-    const py = dLocal[3 * i + 2] ?? 0;
-    kx += dNdx * px;
-    ky += dNdy * py;
-    kxy += dNdy * px + dNdx * py;
+interface MorleyElement {
+  readonly tri: [number, number, number];
+  readonly localDofs: [number, number, number, number, number, number];
+  readonly B: number[][];
+  readonly Ke: number[][];
+  readonly loadShape: number[];
+  readonly area: number;
+}
+
+/** Строит матрицы элемента Морли для треугольника с глобальными нормалями сторон. */
+function buildMorleyElement(
+  pointsM: readonly Pt[],
+  tri: [number, number, number],
+  edgeDofs: [number, number, number],
+  Db: readonly number[],
+): MorleyElement | null {
+  const p0 = pointsM[tri[0]];
+  const p1 = pointsM[tri[1]];
+  const p2 = pointsM[tri[2]];
+  if (!p0 || !p1 || !p2) return null;
+  const area = orient(p0, p1, p2) / 2;
+  if (!(area > 1e-10)) return null;
+  const L = Math.sqrt(area);
+  const cx = (p0[0] + p1[0] + p2[0]) / 3;
+  const cy = (p0[1] + p1[1] + p2[1]) / 3;
+  const local = [p0, p1, p2].map((p): Pt => [(p[0] - cx) / L, (p[1] - cy) / L]);
+  const V = (X: number, Y: number): number[] => [1, X, Y, X * X, X * Y, Y * Y];
+  const dVx = (X: number, Y: number): number[] => [0, 1, 0, 2 * X, Y, 0];
+  const dVy = (X: number, Y: number): number[] => [0, 0, 1, 0, X, 2 * Y];
+
+  const C: number[][] = [];
+  // 3 значения w в вершинах
+  for (const p of local) C.push(V(p[0], p[1]));
+  // 3 нормальных производных в серединах сторон
+  const edgeLocal: [number, number][] = [
+    [0, 1],
+    [1, 2],
+    [2, 0],
+  ];
+  for (let e = 0; e < 3; e += 1) {
+    const pair = edgeLocal[e]!;
+    const ia = pair[0] ?? 0;
+    const ib = pair[1] ?? 0;
+    const a = local[ia]!;
+    const b = local[ib]!;
+    const mid: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const ga = pointsM[tri[ia] ?? 0]!;
+    const gb = pointsM[tri[ib] ?? 0]!;
+    const g0 = tri[ia] ?? 0;
+    const g1 = tri[ib] ?? 0;
+    const dx = gb[0] - ga[0];
+    const dy = gb[1] - ga[1];
+    const len = Math.hypot(dx, dy) || 1;
+    // каноническое направление стороны — от узла с меньшим глобальным id
+    const sign = g0 < g1 ? 1 : -1;
+    const nx = (-dy / len) * sign;
+    const ny = (dx / len) * sign;
+    const vx = dVx(mid[0], mid[1]);
+    const vy = dVy(mid[0], mid[1]);
+    C.push(vx.map((v, k) => ((v * nx + (vy[k] ?? 0) * ny) / L)));
+  }
+  const Cinv = invert6(C);
+  if (!Cinv) return null;
+
+  // κ = [-w_xx, -w_yy, -2w_xy] в физических координатах
+  const Kc: number[][] = [
+    [0, 0, 0, -2 / (L * L), 0, 0],
+    [0, 0, 0, 0, 0, -2 / (L * L)],
+    [0, 0, 0, 0, -2 / (L * L), 0],
+  ];
+  const B: number[][] = Kc.map((row) => {
+    const out = new Array<number>(6).fill(0);
+    for (let j = 0; j < 6; j += 1) {
+      let s = 0;
+      for (let k = 0; k < 6; k += 1) s += (row[k] ?? 0) * (Cinv[k]?.[j] ?? 0);
+      out[j] = s;
+    }
+    return out;
+  });
+  // K = A · Bᵀ Db B
+  const DB = new Array<number>(3 * 6).fill(0);
+  for (let r = 0; r < 3; r += 1) {
+    for (let c = 0; c < 6; c += 1) {
+      let s = 0;
+      for (let k = 0; k < 3; k += 1) s += (Db[r * 3 + k] ?? 0) * (B[k]?.[c] ?? 0);
+      DB[r * 6 + c] = s;
+    }
+  }
+  const Ke: number[][] = Array.from({ length: 6 }, () => new Array<number>(6).fill(0));
+  for (let r = 0; r < 6; r += 1) {
+    for (let c = 0; c < 6; c += 1) {
+      let s = 0;
+      for (let k = 0; k < 3; k += 1) s += (B[k]?.[r] ?? 0) * (DB[k * 6 + c] ?? 0);
+      Ke[r]![c] = s * area;
+    }
+  }
+  // эквивалентные узловые нагрузки: ∫ N dA (3-точечная квадратура)
+  const bary: [number, number, number][] = [
+    [2 / 3, 1 / 6, 1 / 6],
+    [1 / 6, 2 / 3, 1 / 6],
+    [1 / 6, 1 / 6, 2 / 3],
+  ];
+  const loadShape = new Array<number>(6).fill(0);
+  for (const [b0, b1, b2] of bary) {
+    const X = (local[0]?.[0] ?? 0) * b0 + (local[1]?.[0] ?? 0) * b1 + (local[2]?.[0] ?? 0) * b2;
+    const Y = (local[0]?.[1] ?? 0) * b0 + (local[1]?.[1] ?? 0) * b1 + (local[2]?.[1] ?? 0) * b2;
+    const phi = V(X, Y);
+    for (let j = 0; j < 6; j += 1) {
+      let s = 0;
+      for (let k = 0; k < 6; k += 1) s += (phi[k] ?? 0) * (Cinv[k]?.[j] ?? 0);
+      loadShape[j] = (loadShape[j] ?? 0) + (area / 3) * s;
+    }
   }
   return {
-    mx: (Db[0] ?? 0) * kx + (Db[1] ?? 0) * ky,
-    my: (Db[3] ?? 0) * kx + (Db[4] ?? 0) * ky,
-    mxy: (Db[8] ?? 0) * kxy,
+    tri,
+    localDofs: [tri[0], tri[1], tri[2], edgeDofs[0], edgeDofs[1], edgeDofs[2]],
+    B,
+    Ke,
+    loadShape,
+    area,
   };
 }
 
@@ -247,7 +312,7 @@ function solvePcg(csr: Csr, rhs: Float64Array): { x: Float64Array; iterations: n
   p.set(z);
   let rz = dot(r, z);
   let iter = 0;
-  for (; iter < 6000; iter += 1) {
+  for (; iter < 8000; iter += 1) {
     const Ap = matvec(csr, p);
     const pAp = dot(p, Ap);
     if (!(pAp > 0)) break;
@@ -270,165 +335,96 @@ function solvePcg(csr: Csr, rhs: Float64Array): { x: Float64Array; iterations: n
   return { x, iterations: iter, residual: Math.sqrt(dot(r, r)) / bnorm };
 }
 
-function buildGrid(model: ParsedSlabDxf, maxStepMm: number): { xLines: number[]; yLines: number[] } {
-  const xs = new Set<number>();
-  const ys = new Set<number>();
-  const add = (pts: readonly Pt[]): void => {
-    for (const p of pts) {
-      xs.add(Math.round(p[0] * 1000) / 1000);
-      ys.add(Math.round(p[1] * 1000) / 1000);
-    }
-  };
-  add(model.slab.pts);
-  for (const o of model.openings) add(o.pts);
-  for (const c of model.columns) {
-    xs.add(Math.round(c.centroid[0] * 1000) / 1000);
-    ys.add(Math.round(c.centroid[1] * 1000) / 1000);
-    add(c.pts);
-  }
-  for (const p of model.pylons) add(p.pts);
-  for (const w of model.walls) add(w.pts);
-  for (const l of model.loads) add(l.polygon.pts);
-
-  const fill = (set: Set<number>): number[] => {
-    const arr = [...set].sort((a, b) => a - b);
-    const first = arr[0];
-    if (first === undefined) return [];
-    const out = [first];
-    for (let i = 1; i < arr.length; i += 1) {
-      const prev = arr[i - 1] ?? first;
-      const cur = arr[i] ?? first;
-      const gap = cur - prev;
-      if (gap > maxStepMm) {
-        const n = Math.ceil(gap / maxStepMm);
-        for (let k = 1; k < n; k += 1) out.push(prev + (gap * k) / n);
-      }
-      const last = out[out.length - 1] ?? first;
-      if (cur - last > 1e-6) out.push(cur);
-    }
-    return out.map((v) => v / 1000); // метры
-  };
-  return { xLines: fill(xs), yLines: fill(ys) };
+interface MeshSolveOptions {
+  readonly thicknessMm: number;
+  readonly eMpa: number;
+  readonly nu: number;
+  readonly nodesM: readonly Pt[];
+  readonly triangles: readonly [number, number, number][];
+  readonly qAt: (xMm: number, yMm: number) => number;
+  readonly isFixedW: (xMm: number, yMm: number) => boolean;
+  readonly mesh: FeaMesh;
 }
 
-/**
- * Решает плиту МКЭ и возвращает прогибы и моменты по элементам.
- * @param model геометрия и опоры из DXF
- * @param options параметры расчёта и функция нагрузки (тс/м²)
- */
-export function solveSlabFea(model: ParsedSlabDxf, options: FeaOptions): FeaSolution {
-  const { thicknessMm, eMpa, nu, meshStepMm, qAt } = options;
-  const { xLines, yLines } = buildGrid(model, meshStepMm);
+/** Решает плиту на заданной треугольной сетке элементом Морли. */
+function solveTriangleMesh(opts: MeshSolveOptions): FeaSolution {
+  const { nodesM, triangles, thicknessMm, eMpa, nu, qAt, isFixedW, mesh } = opts;
   const props = plateProps(eMpa, thicknessMm, nu);
-  const slabM = model.slab.pts.map((p) => [p[0] / 1000, p[1] / 1000] as Pt);
-  const openingsM = model.openings.map((o) => o.pts.map((p) => [p[0] / 1000, p[1] / 1000] as Pt));
-  const supportAreaM = [...model.pylons, ...model.walls].map((s) => ({
-    pts: s.pts.map((p) => [p[0] / 1000, p[1] / 1000] as Pt),
-  }));
-  const columnM = model.columns.map((c) => [c.centroid[0] / 1000, c.centroid[1] / 1000] as Pt);
-
-  const nodeMap = new Map<string, number>();
-  const nodeX: number[] = [];
-  const nodeY: number[] = [];
-  const nodeId = (i: number, j: number): number => {
-    const key = `${i},${j}`;
-    const existing = nodeMap.get(key);
-    if (existing !== undefined) return existing;
-    const id = nodeX.length;
-    nodeMap.set(key, id);
-    nodeX.push(xLines[i] ?? 0);
-    nodeY.push(yLines[j] ?? 0);
-    return id;
-  };
-  interface CellDef {
-    i: number;
-    j: number;
-    x0: number;
-    x1: number;
-    y0: number;
-    y1: number;
-    nodes: [number, number, number, number];
-    q: number;
-  }
-  const cells: CellDef[] = [];
-  const nx = xLines.length;
-  const ny = yLines.length;
-  for (let j = 0; j < ny - 1; j += 1) {
-    for (let i = 0; i < nx - 1; i += 1) {
-      const x0 = xLines[i] ?? 0;
-      const x1 = xLines[i + 1] ?? 0;
-      const y0 = yLines[j] ?? 0;
-      const y1 = yLines[j + 1] ?? 0;
-      const cx = (x0 + x1) / 2;
-      const cy = (y0 + y1) / 2;
-      if (!pointInPolygon(cx, cy, slabM)) continue;
-      if (openingsM.some((o) => pointInPolygon(cx, cy, o))) continue;
-      const n1 = nodeId(i, j);
-      const n2 = nodeId(i + 1, j);
-      const n3 = nodeId(i + 1, j + 1);
-      const n4 = nodeId(i, j + 1);
-      const qTfm2 = qAt(cx * 1000, cy * 1000);
-      cells.push({ i, j, x0, x1, y0, y1, nodes: [n1, n2, n3, n4], q: qTfm2 * TF_TO_KN });
-    }
-  }
-  if (cells.length === 0) throw new Error('Не удалось построить сетку плиты: проверьте контур и проёмы.');
-
-  const nNodes = nodeX.length;
-  const nDofFull = 3 * nNodes;
-  const fixed = new Uint8Array(nDofFull);
+  const nNodes = nodesM.length;
+  const nodeFixed = new Uint8Array(nNodes);
   let fixedNodes = 0;
-  for (let n = 0; n < nNodes; n += 1) {
-    const xm = nodeX[n] ?? 0;
-    const ym = nodeY[n] ?? 0;
-    let isSup = false;
-    for (const [cx, cy] of columnM) {
-      if (Math.hypot(xm - cx, ym - cy) <= 0.001) {
-        isSup = true;
-        break;
-      }
-    }
-    if (!isSup) {
-      for (const s of supportAreaM) {
-        if (pointInOrOn(xm, ym, s.pts, 0.0001)) {
-          isSup = true;
-          break;
-        }
-      }
-    }
-    if (isSup) {
-      fixed[3 * n] = 1;
+  for (let i = 0; i < nNodes; i += 1) {
+    const p = nodesM[i];
+    if (!p) continue;
+    if (isFixedW(p[0] * 1000, p[1] * 1000)) {
+      nodeFixed[i] = 1;
       fixedNodes += 1;
     }
   }
   if (fixedNodes === 0) throw new Error('Нет закреплённых узлов: проверьте слои опор и положение плиты.');
+
+  // Рёбра → глобальные DOF нормальных поворотов
+  const edgeMap = new Map<string, number>();
+  const triEdges: [number, number, number][] = [];
+  const edgeIds: number[] = [];
+  for (const t of triangles) {
+    const ids: [number, number, number] = [0, 0, 0];
+    const pairs: [number, number][] = [
+      [t[0], t[1]],
+      [t[1], t[2]],
+      [t[2], t[0]],
+    ];
+    for (let e = 0; e < 3; e += 1) {
+      const [a, b] = pairs[e]!;
+      const key = a < b ? `${a},${b}` : `${b},${a}`;
+      let id = edgeMap.get(key);
+      if (id === undefined) {
+        id = edgeIds.length;
+        edgeMap.set(key, id);
+        edgeIds.push(id);
+      }
+      ids[e] = nNodes + id;
+    }
+    triEdges.push(ids);
+  }
+  const nDofFull = nNodes + edgeIds.length;
+  const fixed = new Uint8Array(nDofFull);
+  for (let i = 0; i < nNodes; i += 1) if (nodeFixed[i]) fixed[i] = 1;
 
   const dofMap = new Int32Array(nDofFull).fill(-1);
   let nUnknown = 0;
   for (let d = 0; d < nDofFull; d += 1) if (!fixed[d]) dofMap[d] = nUnknown++;
   const rows: Map<number, number>[] = Array.from({ length: nUnknown }, () => new Map<number, number>());
   const rhs = new Float64Array(nUnknown);
+  const elements: MorleyElement[] = [];
   let totalLoadKN = 0;
 
-  for (const cell of cells) {
-    const a = cell.x1 - cell.x0;
-    const b = cell.y1 - cell.y0;
-    totalLoadKN += cell.q * a * b;
-    const Ke = elementMatrices(a, b, props);
-    const fLoc = new Float64Array(12);
-    for (let i = 0; i < 4; i += 1) fLoc[3 * i] = (cell.q * a * b) / 4;
-    const locDofs: number[] = [];
-    for (const node of cell.nodes) locDofs.push(3 * node, 3 * node + 1, 3 * node + 2);
-    for (let r = 0; r < 12; r += 1) {
-      const gRow = locDofs[r] ?? 0;
-      const uRow = dofMap[gRow] ?? -1;
-      if (uRow >= 0) {
-        rhs[uRow] = (rhs[uRow] ?? 0) + (fLoc[r] ?? 0);
-        const row = rows[uRow];
-        if (!row) continue;
-        for (let c = 0; c < 12; c += 1) {
-          const uCol = dofMap[locDofs[c] ?? 0] ?? -1;
-          if (uCol >= 0) row.set(uCol, (row.get(uCol) ?? 0) + (Ke[r * 12 + c] ?? 0));
-        }
+  for (let ti = 0; ti < triangles.length; ti += 1) {
+    const tri = triangles[ti]!;
+    const edges = triEdges[ti]!;
+    const el = buildMorleyElement(nodesM, tri, edges, props.Db);
+    if (!el) continue;
+    const p0 = nodesM[tri[0]]!;
+    const p1 = nodesM[tri[1]]!;
+    const p2 = nodesM[tri[2]]!;
+    const cx = ((p0[0] + p1[0] + p2[0]) / 3) * 1000;
+    const cy = ((p0[1] + p1[1] + p2[1]) / 3) * 1000;
+    const q = qAt(cx, cy) * TF_TO_KN; // кН/м²
+    totalLoadKN += q * el.area;
+    el.loadShape.forEach((shapeInt, j) => {
+      const f = q * shapeInt;
+      const uRow = dofMap[el.localDofs[j] ?? 0] ?? -1;
+      if (uRow >= 0) rhs[uRow] = (rhs[uRow] ?? 0) + f;
+    });
+    elements.push(el);
+    for (let r = 0; r < 6; r += 1) {
+      const uRow = dofMap[el.localDofs[r] ?? 0] ?? -1;
+      if (uRow < 0) continue;
+      const row = rows[uRow];
+      if (!row) continue;
+      for (let c = 0; c < 6; c += 1) {
+        const uCol = dofMap[el.localDofs[c] ?? 0] ?? -1;
+        if (uCol >= 0) row.set(uCol, (row.get(uCol) ?? 0) + (el.Ke[r]?.[c] ?? 0));
       }
     }
   }
@@ -440,79 +436,84 @@ export function solveSlabFea(model: ParsedSlabDxf, options: FeaOptions): FeaSolu
     if (u >= 0) d[g] = solved.x[u] ?? 0;
   }
 
-  const wNodes = new Float64Array(nNodes);
   let maxW = -Infinity;
   let minW = Infinity;
-  for (let n = 0; n < nNodes; n += 1) {
-    const w = (d[3 * n] ?? 0) * 1000;
-    wNodes[n] = w;
+  for (let i = 0; i < nNodes; i += 1) {
+    const w = (d[i] ?? 0) * 1000;
     if (w > maxW) maxW = w;
     if (w < minW) minW = w;
   }
 
-  const resultCells: FeaCell[] = [];
+  const cells: FeaCell[] = [];
   let maxMx = -Infinity;
   let minMx = Infinity;
   let maxMy = -Infinity;
   let minMy = Infinity;
-  for (const cell of cells) {
-    const dLoc = new Float64Array(12);
-    cell.nodes.forEach((node, idx) => {
-      dLoc[3 * idx] = d[3 * node] ?? 0;
-      dLoc[3 * idx + 1] = d[3 * node + 1] ?? 0;
-      dLoc[3 * idx + 2] = d[3 * node + 2] ?? 0;
-    });
-    const a = cell.x1 - cell.x0;
-    const b = cell.y1 - cell.y0;
-    const m = centerMoments(dLoc, a, b, props.Db);
-    const mxTm = m.mx * KNM_TO_TM;
-    const myTm = m.my * KNM_TO_TM;
-    const wAvg = cell.nodes.reduce((sum, n) => sum + (wNodes[n] ?? 0), 0) / 4;
-    const cx = (cell.x0 + cell.x1) / 2;
-    const cy = (cell.y0 + cell.y1) / 2;
-    resultCells.push({
-      x0: cell.x0 * 1000,
-      x1: cell.x1 * 1000,
-      y0: cell.y0 * 1000,
-      y1: cell.y1 * 1000,
-      cx: cx * 1000,
-      cy: cy * 1000,
+  const qByElement: number[] = [];
+  for (const el of elements) {
+    const tri = el.tri;
+    const p0 = nodesM[tri[0]]!;
+    const p1 = nodesM[tri[1]]!;
+    const p2 = nodesM[tri[2]]!;
+    const cx = ((p0[0] + p1[0] + p2[0]) / 3) * 1000;
+    const cy = ((p0[1] + p1[1] + p2[1]) / 3) * 1000;
+    const dLoc = el.localDofs.map((g) => d[g] ?? 0);
+    const kappa = [0, 0, 0];
+    for (let r = 0; r < 3; r += 1) {
+      let s = 0;
+      for (let c = 0; c < 6; c += 1) s += (el.B[r]?.[c] ?? 0) * (dLoc[c] ?? 0);
+      kappa[r] = s;
+    }
+    const mx = ((props.Db[0] ?? 0) * (kappa[0] ?? 0) + (props.Db[1] ?? 0) * (kappa[1] ?? 0)) * KNM_TO_TM;
+    const my = ((props.Db[3] ?? 0) * (kappa[0] ?? 0) + (props.Db[4] ?? 0) * (kappa[1] ?? 0)) * KNM_TO_TM;
+    const mxy = ((props.Db[8] ?? 0) * (kappa[2] ?? 0)) * KNM_TO_TM;
+    const wAvg = ((d[tri[0]] ?? 0) + (d[tri[1]] ?? 0) + (d[tri[2]] ?? 0)) * (1000 / 3);
+    const qTfm2 = qAt(cx, cy);
+    qByElement.push(qTfm2);
+    const xs = [p0[0], p1[0], p2[0]];
+    const ys = [p0[1], p1[1], p2[1]];
+    cells.push({
+      x0: Math.min(...xs) * 1000,
+      x1: Math.max(...xs) * 1000,
+      y0: Math.min(...ys) * 1000,
+      y1: Math.max(...ys) * 1000,
+      cx,
+      cy,
+      pts: [
+        [p0[0] * 1000, p0[1] * 1000],
+        [p1[0] * 1000, p1[1] * 1000],
+        [p2[0] * 1000, p2[1] * 1000],
+      ],
       w: wAvg,
-      mx: mxTm,
-      my: myTm,
-      mxy: m.mxy * KNM_TO_TM,
-      q: cell.q / TF_TO_KN,
+      mx,
+      my,
+      mxy,
+      q: qTfm2,
     });
-    if (mxTm > maxMx) maxMx = mxTm;
-    if (mxTm < minMx) minMx = mxTm;
-    if (myTm > maxMy) maxMy = myTm;
-    if (myTm < minMy) minMy = myTm;
+    if (mx > maxMx) maxMx = mx;
+    if (mx < minMx) minMx = mx;
+    if (my > maxMy) maxMy = my;
+    if (my < minMy) minMy = my;
   }
 
+  // реакции по закреплённым w-вершинам
   let reactionSum = 0;
-  for (const cell of cells) {
-    const a = cell.x1 - cell.x0;
-    const b = cell.y1 - cell.y0;
-    const Ke = elementMatrices(a, b, props);
-    const dLoc = new Float64Array(12);
-    cell.nodes.forEach((node, idx) => {
-      dLoc[3 * idx] = d[3 * node] ?? 0;
-      dLoc[3 * idx + 1] = d[3 * node + 1] ?? 0;
-      dLoc[3 * idx + 2] = d[3 * node + 2] ?? 0;
-    });
-    const fLoc = new Float64Array(12);
-    for (let i = 0; i < 4; i += 1) fLoc[3 * i] = (cell.q * a * b) / 4;
-    for (let i = 0; i < 4; i += 1) {
-      const node = cell.nodes[i] ?? 0;
-      if (!fixed[3 * node]) continue;
+  elements.forEach((el, idx) => {
+    const dLoc = el.localDofs.map((g) => d[g] ?? 0);
+    const q = (qByElement[idx] ?? 0) * TF_TO_KN;
+    for (let i = 0; i < 3; i += 1) {
+      const node = el.tri[i] ?? 0;
+      if (!nodeFixed[node]) continue;
       let fInt = 0;
-      for (let c = 0; c < 12; c += 1) fInt += (Ke[(3 * i) * 12 + c] ?? 0) * (dLoc[c] ?? 0);
-      reactionSum += fInt - (fLoc[3 * i] ?? 0);
+      for (let c = 0; c < 6; c += 1) fInt += (el.Ke[i]?.[c] ?? 0) * (dLoc[c] ?? 0);
+      const fExt = q * (el.loadShape[i] ?? 0);
+      reactionSum += fInt - fExt;
     }
-  }
+  });
 
   return {
-    cells: resultCells,
+    cells,
+    mesh,
     stats: {
       nodes: nNodes,
       elements: cells.length,
@@ -521,103 +522,105 @@ export function solveSlabFea(model: ParsedSlabDxf, options: FeaOptions): FeaSolu
       residual: solved.residual,
       totalLoadKN,
       sumReactionsKN: -reactionSum,
-      equilibriumErrorPercent: totalLoadKN > 0 ? (Math.abs(-reactionSum - totalLoadKN) / totalLoadKN) * 100 : 0,
+      equilibriumErrorPercent:
+        totalLoadKN > 0 ? (Math.abs(-reactionSum - totalLoadKN) / totalLoadKN) * 100 : 0,
       maxDeflectionMm: maxW,
       minDeflectionMm: minW,
       maxMx,
       minMx,
       maxMy,
       minMy,
+      maxElementSizeMm: mesh.maxEdgeMm,
+      minElementSizeMm: mesh.minEdgeMm,
     },
   };
 }
 
-/** Самопроверка MITC4 на квадратной шарнирно опёртой плите 4×4 м. */
-export function mitc4SelfTest(): { analyticMm: number; numericMm: number; ratio: number; elements: number } {
-  const L = 4;
-  const n = 10;
-  const xLines = Array.from({ length: n + 1 }, (_, i) => (L * i) / n);
-  const yLines = [...xLines];
-  // Внутренняя функция расчёта квадратной плиты 4×4 без DXF
-  const props = plateProps(30000 * 0.2, 200, 0.2); // E как для плит 6 ГПа? для теста MITC4 важен лишь масштаб
-  const nodeMap = new Map<string, number>();
-  const nodeX: number[] = [];
-  const nodeY: number[] = [];
-  const nodeId = (i: number, j: number): number => {
-    const key = `${i},${j}`;
-    const ex = nodeMap.get(key);
-    if (ex !== undefined) return ex;
-    const id = nodeX.length;
-    nodeMap.set(key, id);
-    nodeX.push(xLines[i] ?? 0);
-    nodeY.push(yLines[j] ?? 0);
-    return id;
+/**
+ * Решает плиту МКЭ на нерегулярной треугольной сетке.
+ * @param model геометрия и опоры из DXF
+ * @param options параметры и функция нагрузки (тс/м²)
+ */
+export function solveSlabFea(model: ParsedSlabDxf, options: FeaOptions): FeaSolution {
+  const meshRaw = buildSlabMesh(model, options.meshStepMm);
+  const nodesMm: Pt[] = meshRaw.nodesM.map((p) => [p[0] * 1000, p[1] * 1000]);
+  const mesh: FeaMesh = {
+    nodesMm,
+    triangles: meshRaw.triangles,
+    maxEdgeMm: meshRaw.maxEdgeMm,
+    minEdgeMm: meshRaw.minEdgeMm,
+    areaM2: meshRaw.areaM2,
   };
-  const cells: { x0: number; x1: number; y0: number; y1: number; nodes: [number, number, number, number] }[] = [];
+  const columnM = model.columns.map((c) => [c.centroid[0] / 1000, c.centroid[1] / 1000] as Pt);
+  const supportAreaM = [...model.pylons, ...model.walls].map((s) => ({
+    pts: s.pts.map((p) => [p[0] / 1000, p[1] / 1000] as Pt),
+  }));
+  const isFixedW = (xMm: number, yMm: number): boolean => {
+    const xm = xMm / 1000;
+    const ym = yMm / 1000;
+    for (const [cx, cy] of columnM) {
+      if (Math.hypot(xm - cx, ym - cy) <= 0.001) return true;
+    }
+    for (const s of supportAreaM) {
+      if (pointInOrOn(xm, ym, s.pts, 0.0001)) return true;
+    }
+    return false;
+  };
+
+  return solveTriangleMesh({
+    thicknessMm: options.thicknessMm,
+    eMpa: options.eMpa,
+    nu: options.nu,
+    nodesM: meshRaw.nodesM,
+    triangles: meshRaw.triangles,
+    qAt: options.qAt,
+    isFixedW,
+    mesh,
+  });
+}
+
+/** Самопроверка элемента Морли на квадратной шарнирно опёртой плите 4×4 м. */
+export function plateFeSelfTest(): { analyticMm: number; numericMm: number; ratio: number; elements: number } {
+  const L = 4;
+  const n = 12;
+  const points: Pt[] = [];
+  for (let j = 0; j <= n; j += 1) {
+    for (let i = 0; i <= n; i += 1) points.push([(L * i) / n, (L * j) / n]);
+  }
+  const triangles: [number, number, number][] = [];
   for (let j = 0; j < n; j += 1) {
     for (let i = 0; i < n; i += 1) {
-      cells.push({
-        x0: xLines[i] ?? 0,
-        x1: xLines[i + 1] ?? 0,
-        y0: yLines[j] ?? 0,
-        y1: yLines[j + 1] ?? 0,
-        nodes: [nodeId(i, j), nodeId(i + 1, j), nodeId(i + 1, j + 1), nodeId(i, j + 1)],
-      });
+      const a = j * (n + 1) + i;
+      const b = a + 1;
+      const c = a + n + 1;
+      const d = c + 1;
+      triangles.push([a, b, d], [a, d, c]);
     }
   }
-  const nNodes = nodeX.length;
-  const fixed = new Uint8Array(3 * nNodes);
-  for (let k = 0; k < nNodes; k += 1) {
-    const x = nodeX[k] ?? 0;
-    const y = nodeY[k] ?? 0;
-    if (x < 1e-9 || Math.abs(x - L) < 1e-9 || y < 1e-9 || Math.abs(y - L) < 1e-9) fixed[3 * k] = 1;
-  }
-  const dofMap = new Int32Array(3 * nNodes).fill(-1);
-  let nUnknown = 0;
-  for (let k = 0; k < 3 * nNodes; k += 1) if (!fixed[k]) dofMap[k] = nUnknown++;
-  const rows: Map<number, number>[] = Array.from({ length: nUnknown }, () => new Map<number, number>());
-  const rhs = new Float64Array(nUnknown);
-  const q = 10; // кН/м²
-  for (const cell of cells) {
-    const a = cell.x1 - cell.x0;
-    const b = cell.y1 - cell.y0;
-    const Ke = elementMatrices(a, b, props);
-    const fLoc = new Float64Array(12);
-    for (let i = 0; i < 4; i += 1) fLoc[3 * i] = (q * a * b) / 4;
-    const locDofs: number[] = [];
-    for (const node of cell.nodes) locDofs.push(3 * node, 3 * node + 1, 3 * node + 2);
-    for (let r = 0; r < 12; r += 1) {
-      const uRow = dofMap[locDofs[r] ?? 0] ?? -1;
-      if (uRow >= 0) {
-        rhs[uRow] = (rhs[uRow] ?? 0) + (fLoc[r] ?? 0);
-        const row = rows[uRow];
-        if (!row) continue;
-        for (let c = 0; c < 12; c += 1) {
-          const uCol = dofMap[locDofs[c] ?? 0] ?? -1;
-          if (uCol >= 0) row.set(uCol, (row.get(uCol) ?? 0) + (Ke[r * 12 + c] ?? 0));
-        }
-      }
-    }
-  }
-  const csr = buildCsr(rows, nUnknown);
-  const solved = solvePcg(csr, rhs);
-  const d = new Float64Array(3 * nNodes);
-  for (let k = 0; k < 3 * nNodes; k += 1) {
-    const u = dofMap[k] ?? -1;
-    if (u >= 0) d[k] = solved.x[u] ?? 0;
-  }
-  let best = 0;
-  let bestDist = Infinity;
-  for (let k = 0; k < nNodes; k += 1) {
-    const dd = Math.hypot((nodeX[k] ?? 0) - L / 2, (nodeY[k] ?? 0) - L / 2);
-    if (dd < bestDist) {
-      bestDist = dd;
-      best = (d[3 * k] ?? 0) * 1000;
-    }
-  }
-  const eKpa = 30000 * 0.2 * 1000;
-  const hM = 0.2;
-  const D = (eKpa * hM ** 3) / (12 * (1 - 0.04));
-  const analyticMm = 0.00406235 * q * L ** 4 / D * 1000;
-  return { analyticMm, numericMm: best, ratio: best / analyticMm, elements: cells.length };
+  const q = 10;
+  const mesh: FeaMesh = {
+    nodesMm: points.map((p) => [p[0] * 1000, p[1] * 1000]),
+    triangles,
+    maxEdgeMm: (L / n) * Math.sqrt(2) * 1000,
+    minEdgeMm: (L / n) * 1000,
+    areaM2: L * L,
+  };
+  const sol = solveTriangleMesh({
+    thicknessMm: 200,
+    eMpa: 30000 * 0.2,
+    nu: 0.2,
+    nodesM: points,
+    triangles,
+    qAt: () => q / TF_TO_KN,
+    isFixedW: (xMm, yMm) => xMm < 1e-6 || Math.abs(xMm - L * 1000) < 1e-6 || yMm < 1e-6 || Math.abs(yMm - L * 1000) < 1e-6,
+    mesh,
+  });
+  const props = plateProps(30000 * 0.2, 200, 0.2);
+  const analyticMm = (0.00406235 * q * L ** 4 / props.D) * 1000;
+  return {
+    analyticMm,
+    numericMm: sol.stats.maxDeflectionMm,
+    ratio: sol.stats.maxDeflectionMm / analyticMm,
+    elements: triangles.length,
+  };
 }

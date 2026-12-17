@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { designSlabCells, recommendMesh } from '../../../src/modules/slab-dxf/design';
 import { parseLoadLayer, parseSlabDxf } from '../../../src/modules/slab-dxf/dxf';
-import { mitc4SelfTest } from '../../../src/modules/slab-dxf/fea';
+import { plateFeSelfTest } from '../../../src/modules/slab-dxf/fea';
 import { slabDxf } from '../../../src/modules/slab-dxf/module';
 import type { FeaCell } from '../../../src/modules/slab-dxf/fea';
 import type { ParamValues, ResultRow } from '../../../src/core/types';
@@ -97,10 +97,10 @@ describe('парсер DXF и слои нагрузок', () => {
   });
 });
 
-describe('МКЭ MITC4', () => {
+describe('МКЭ: треугольная сетка и элемент Морли', () => {
   it('самопроверка на квадратной плите совпадает с решением Навье (допуск 5 %)', () => {
-    const st = mitc4SelfTest();
-    expect(st.elements).toBe(100);
+    const st = plateFeSelfTest();
+    expect(st.elements).toBe(288);
     expect(Math.abs(st.ratio - 1)).toBeLessThan(0.05);
   });
 });
@@ -114,54 +114,60 @@ describe('полный расчёт тестовой плиты', () => {
     expect(rowNumber('Чистая площадь плиты', v)).toBeCloseTo(108.14, 1);
     expect(rowNumber('Колонн', v)).toBe(6);
     expect(rowNumber('Пилонов', v)).toBe(8);
-    expect(rowNumber('Узлов сетки', v)).toBeGreaterThan(500);
+    expect(rowNumber('Узлов сетки', v)).toBe(1624);
+    expect(rowNumber('Конечных элементов', v)).toBe(3065);
+    expect(rowNumber('Максимальный размер КЭ (факт)', v)).toBeLessThanOrEqual(500);
     expect(rowNumber('Погрешность равновесия', v)).toBeLessThan(0.01);
     expect(rowNumber('Сумма реакций', v)).toBeCloseTo(rowNumber('Суммарная нагрузка', v), 1);
   });
 
-  it('прогибы считаются при E = 0,2·Eb (максимум ≈ 2,02 мм)', () => {
-    expect(rowNumber('Максимальный прогиб w', v)).toBeCloseTo(2.02, 1);
-    expect(rowNumber('Минимальный прогиб', v)).toBeCloseTo(-0.45, 1);
+  it('прогибы считаются при E = 0,2·Eb (максимум ≈ 2,05 мм)', () => {
+    expect(rowNumber('Максимальный прогиб w', v)).toBeCloseTo(2.05, 1);
+    expect(rowNumber('Минимальный прогиб', v)).toBeCloseTo(-0.4, 1);
   });
 
   it('моменты выводятся в тс·м/м с ожидаемыми экстремумами', () => {
     expect(row('Mx max', v)?.unit).toBe('тс·м/м');
-    expect(rowNumber('Mx max', v)).toBeCloseTo(0.592, 2);
-    expect(rowNumber('Mx min', v)).toBeCloseTo(-1.494, 2);
-    expect(rowNumber('My max', v)).toBeCloseTo(0.545, 2);
-    expect(rowNumber('My min', v)).toBeCloseTo(-1.276, 2);
+    expect(rowNumber('Mx max', v)).toBeCloseTo(0.937, 2);
+    expect(rowNumber('Mx min', v)).toBeCloseTo(-1.912, 2);
+    expect(rowNumber('My max', v)).toBeCloseTo(0.598, 2);
+    expect(rowNumber('My min', v)).toBeCloseTo(-2.399, 2);
   });
 
   it('подбор по предельным усилиям даёт ожидаемые площади и рекомендации', () => {
-    expect(rowNumber('As снизу по X', v)).toBeCloseTo(0.777, 2);
-    expect(rowNumber('As снизу по Y', v)).toBeCloseTo(0.715, 2);
-    expect(rowNumber("A's сверху по X", v)).toBeCloseTo(1.981, 2);
-    expect(rowNumber("A's сверху по Y", v)).toBeCloseTo(1.688, 2);
+    expect(rowNumber('As снизу по X', v)).toBeCloseTo(1.235, 2);
+    expect(rowNumber('As снизу по Y', v)).toBeCloseTo(0.784, 2);
+    expect(rowNumber("A's сверху по X", v)).toBeCloseTo(2.547, 2);
+    expect(rowNumber("A's сверху по Y", v)).toBeCloseTo(3.216, 2);
     expect(String(row("A's сверху по X", v)?.formula)).toContain('реком.');
   });
 
-  it('строит схему исходных данных вверху и четыре SVG-карты результатов', () => {
-    expect(result.figures).toHaveLength(5);
+  it('строит схему исходных данных и сетку КЭ вверху, затем четыре SVG-карты результатов', () => {
+    expect(result.figures).toHaveLength(6);
     const input = result.figures?.[0];
     expect(input?.placement).toBe('top');
     expect(input?.svg).toContain('Схема исходных данных по DXF');
     expect(input?.svg).toContain('1.50 тс/м²');
     expect(input?.svg).toContain('колонны: 6');
     expect(input?.svg).toContain('пилоны: 8');
-    for (const figure of result.figures?.slice(1) ?? []) {
+    const meshFig = result.figures?.[1];
+    expect(meshFig?.placement).toBe('top');
+    expect(meshFig?.svg).toContain('Сетка конечных элементов');
+    expect(meshFig?.svg).toContain('треугольников: 3065');
+    for (const figure of result.figures?.slice(2) ?? []) {
       expect(figure.svg).toContain('<svg');
       expect(figure.placement).toBe('after');
     }
-    expect(result.figures?.[1]?.svg).toContain('Прогибы плиты');
-    expect(result.figures?.[4]?.svg).toContain('As снизу по X');
+    expect(result.figures?.[2]?.svg).toContain('Прогибы плиты');
+    expect(result.figures?.[5]?.svg).toContain('As снизу по X');
   });
 
   it('режим НДМ использует Eb = 0,3·Eb и даёт близкие площади', () => {
     const vNdm = values({ method: 'ndm' });
     const r = calc(vNdm);
     expect(r.ok).toBe(true);
-    expect(rowNumber("A's сверху по X", vNdm)).toBeCloseTo(1.994, 2);
-    expect(rowNumber("A's сверху по Y", vNdm)).toBeCloseTo(1.7, 1);
+    expect(rowNumber("A's сверху по X", vNdm)).toBeCloseTo(2.56, 1);
+    expect(rowNumber("A's сверху по Y", vNdm)).toBeCloseTo(3.23, 1);
   });
 
 });

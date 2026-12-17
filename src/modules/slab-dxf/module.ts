@@ -1,5 +1,5 @@
 /**
- * Расчёт плиты перекрытия по DXF: МКЭ (MITC4) и подбор арматуры по СП 63.
+ * Расчёт плиты перекрытия по DXF: МКЭ на нерегулярной треугольной сетке (элемент Морли) и подбор арматуры по СП 63.
  *
  * Исходные данные — ASCII DXF со слоями SLAB_CONTOUR, SLAB_OPENING,
  * SUP_COLUMN, SUP_PYLON, SUP_WALL, LOAD_P_<q>-<γf>, LOAD_D_..., LOAD_V_...
@@ -12,7 +12,7 @@ import { CONCRETE, REBAR } from '../ndm-bending/module';
 import { designSlabCells } from './design';
 import { parseLoadLayer, parseSlabDxf, pointInPolygon, type ParsedSlabDxf } from './dxf';
 import { solveSlabFea, TF_TO_KN } from './fea';
-import { renderDeflectionMap, renderInputDiagram, renderMxMap, renderMyMap, renderRebarComposite } from './svg';
+import { renderDeflectionMap, renderInputDiagram, renderMeshDiagram, renderMxMap, renderMyMap, renderRebarComposite } from './svg';
 
 function num(values: ParamValues, id: string): number {
   const raw = values[id];
@@ -48,12 +48,12 @@ export const slabDxf: CalcModule = {
   sectionId: 'rc',
   title: 'Плита перекрытия по DXF: МКЭ и подбор арматуры',
   subtitle:
-    'Загрузка DXF с контуром, отверстиями, опорами и нагрузками; расчёт плиты MITC4 и подбор арматуры по СП 63',
+    'Загрузка DXF с контуром, отверстиями, опорами и нагрузками; нерегулярная сетка КЭ, МКЭ плиты и подбор арматуры по СП 63',
   standard: 'СП 63.13330.2018, п. 8.1.20–8.1.30; СП 20.13330.2016; ГОСТ 34028-2016',
   description:
     'Расчёт плоской железобетонной плиты перекрытия по DXF: контур и отверстия, колонны/пилоны/стены ' +
-    'с обрезкой по контуру, нагрузки по слоям LOAD_P/D/V с расчётным значением и γf; МКЭ плиты (MITC4) ' +
-    'с прогибами (E = 0,2·Eb для плит) и моментами в тс·м/м; подбор арматуры по предельным усилиям или ' +
+    'с обрезкой по контуру, нагрузки по слоям LOAD_P/D/V с расчётным значением и γf; МКЭ плиты ' +
+    'на нерегулярной треугольной сетке (элемент Морли) с прогибами (E = 0,2·Eb для плит) и моментами в тс·м/м; подбор арматуры по предельным усилиям или ' +
     'НДМ (Eb = 0,3·Eb) с рекомендуемой сеткой.',
   tolerancePercent: 5,
   manualCompute: true,
@@ -93,7 +93,7 @@ export const slabDxf: CalcModule = {
         { value: 'ndm', label: 'НДМ (Eb = 0,3·Eb для плит)' },
       ],
     },
-    { id: 'meshStep', label: 'Максимальный шаг сетки', unit: 'мм', kind: 'number', default: 500, min: 200, max: 1500, step: 50 },
+    { id: 'meshStep', label: 'Максимальный размер КЭ', unit: 'мм', kind: 'number', default: 500, min: 100, max: 2000, step: 50, hint: 'Нерегулярная треугольная сетка Делоне; шаг меньше — точнее, но дольше расчёт' },
   ],
 
   /**
@@ -123,7 +123,7 @@ export const slabDxf: CalcModule = {
     if (!Number.isFinite(aTopMm) || aTopMm <= 0 || aTopMm >= hMm / 2) {
       return failure('Расстояние a’ до верхней арматуры должно быть больше 0 и меньше половины толщины плиты.');
     }
-    if (!Number.isFinite(meshStep) || meshStep < 100) return failure('Шаг сетки должен быть не менее 100 мм.');
+    if (!Number.isFinite(meshStep) || meshStep < 100) return failure('Максимальный размер КЭ должен быть не менее 100 мм.');
 
     const eMpa = concrete.eb * 0.2; // для плит: E = 0,2·Eb
     const designSolution = solveSlabFea(model, {
@@ -163,6 +163,10 @@ export const slabDxf: CalcModule = {
     );
 
     const warnings = [...model.warnings, ...design.warnings];
+    const meshAreaErr = Math.abs(designSolution.mesh.areaM2 - model.netAreaM2) / Math.max(1, model.netAreaM2);
+    if (meshAreaErr > 0.005) {
+      warnings.push(`Площадь сетки отличается от площади плиты на ${(meshAreaErr * 100).toFixed(2)} % — проверьте контур и отверстия.`);
+    }
     if (model.loads.length === 0) warnings.push('Нагрузки в DXF не заданы — результаты нулевые.');
     const maxBottom = Math.max(design.maxima.asBottomX.valueCm2PerM, design.maxima.asBottomY.valueCm2PerM);
     const maxTop = Math.max(design.maxima.asTopX.valueCm2PerM, design.maxima.asTopY.valueCm2PerM);
@@ -209,7 +213,7 @@ export const slabDxf: CalcModule = {
             label: 'Максимальный прогиб w',
             value: normSolution.stats.maxDeflectionMm,
             unit: 'мм',
-            formula: 'МКЭ MITC4, E = 0,2·Eb, нормативные нагрузки',
+            formula: 'МКЭ, элемент Морли; E = 0,2·Eb, нормативные нагрузки',
             emphasis: true,
             digits: 2,
           },
@@ -250,10 +254,12 @@ export const slabDxf: CalcModule = {
         rows: loadRows.length > 0 ? loadRows : [{ label: 'Нагрузки не заданы', value: '—' }],
       },
       {
-        title: 'МКЭ (MITC4)',
+        title: 'МКЭ (треугольная сетка, элемент Морли)',
         rows: [
           { label: 'Узлов сетки', value: designSolution.stats.nodes, digits: 0 },
           { label: 'Конечных элементов', value: designSolution.stats.elements, digits: 0 },
+          { label: 'Максимальный размер КЭ (факт)', value: designSolution.stats.maxElementSizeMm, unit: 'мм', digits: 1 },
+          { label: 'Минимальный размер КЭ', value: designSolution.stats.minElementSizeMm, unit: 'мм', digits: 1 },
           { label: 'Закреплённых узлов (w = 0)', value: designSolution.stats.fixedNodes, digits: 0 },
           { label: 'Максимальный прогиб', value: normSolution.stats.maxDeflectionMm, unit: 'мм', digits: 3 },
           { label: 'Минимальный прогиб', value: normSolution.stats.minDeflectionMm, unit: 'мм', digits: 3 },
@@ -285,6 +291,7 @@ export const slabDxf: CalcModule = {
       warnings,
       figures: [
         { title: 'Исходные данные: геометрия, опоры и нагрузки', placement: 'top', svg: renderInputDiagram(model) },
+        { title: 'Сетка конечных элементов', placement: 'top', svg: renderMeshDiagram(model, designSolution.mesh) },
         { title: 'Карта прогибов плиты', placement: 'after', svg: renderDeflectionMap(model, cells) },
         { title: 'Карта моментов Mx, тс·м/м', placement: 'after', svg: renderMxMap(model, designSolution.cells) },
         { title: 'Карта моментов My, тс·м/м', placement: 'after', svg: renderMyMap(model, designSolution.cells) },
@@ -293,7 +300,7 @@ export const slabDxf: CalcModule = {
       notes: [
         'Слои DXF: SLAB_CONTOUR — контур плиты; SLAB_OPENING — отверстия; SUP_COLUMN — колонны (точечная опора); SUP_PYLON — пилоны и SUP_WALL — стены (площадные опоры, обрезаются контуром плиты).',
         'Нагрузки: LOAD_P_<qрасч>-<γf>, LOAD_D_<qрасч>-<γf>, LOAD_V_<qрасч>-<γf> — тс/м²; расчётное значение уже включает γf; нормативное восстанавливается как q/γf; совместимый слой LOAD_<q> — общая нагрузка с γf = 1.',
-        'МКЭ: 4-узловой элемент MITC4 (плита Рейсснера–Миндлина); для плит модуль деформации бетона E = 0,2·Eb (прогибы), Eb = 0,3·Eb (НДМ); сетка квадратная с шагом не более заданного и сгущением по характерным координатам.',
+        'МКЭ: нерегулярная треугольная сетка Делоне (точки на границах плиты, отверстий, опор и нагрузок) с ограничением максимального размера элемента; тонкая плита Кирхгофа, 3-узловой элемент Морли (w в вершинах и нормальный поворот на серединах сторон). Для плит E = 0,2·Eb (прогибы), Eb = 0,3·Eb (НДМ).',
         'Колонны — точечная связь w = 0 в центре тяжести; пилоны и стены — w = 0 в узлах внутри их контура, попавших на плиту; отверстия и свободный край — свободный край.',
         'Подбор арматуры: полоса 1000 мм, h, a (нижняя) и a’ (верхняя) из исходных данных; h0 = h − a для нижней арматуры и h0 = h − a’ для верхней; отдельно по X и Y снизу (M > 0) и сверху (M < 0); метод предельных усилий (СП 63, п. 3.2.5–3.2.8) или НДМ; крутящий момент Mxy не учитывается; конструктивный минимум 0,1% b·h0.',
         'Рекомендуемая сетка — минимальная по площади комбинация диаметра и шага 100–300 мм по ГОСТ 34028-2016, перекрывающая требуемую площадь и конструктивный минимум.',

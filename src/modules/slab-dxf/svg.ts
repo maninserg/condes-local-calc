@@ -4,7 +4,7 @@
 
 import type { ParsedSlabDxf, Pt } from './dxf';
 import type { DesignedCell } from './design';
-import type { FeaCell } from './fea';
+import type { FeaCell, FeaMesh } from './fea';
 
 const W = 1200;
 const H = 700;
@@ -96,12 +96,15 @@ function renderMapSvg(
   );
   parts.push(`<g clip-path="url(#${clipId})">`);
   for (const c of cells) {
-    const pts: Pt[] = [
-      [c.x0, c.y0],
-      [c.x1, c.y0],
-      [c.x1, c.y1],
-      [c.x0, c.y1],
-    ];
+    const pts: readonly Pt[] =
+      c.pts && c.pts.length >= 3
+        ? c.pts
+        : [
+            [c.x0, c.y0],
+            [c.x1, c.y0],
+            [c.x1, c.y1],
+            [c.x0, c.y1],
+          ];
     const fill = colorScale(valueOf(c), minV, maxV, mode);
     parts.push(`<path d="${dPath(pts)}" fill="${fill}" stroke="${fill}" stroke-width="0.35"/>`);
   }
@@ -157,7 +160,7 @@ function renderMapSvg(
 
 /** Карта прогибов. */
 export function renderDeflectionMap(model: ParsedSlabDxf, cells: readonly FeaCell[]): string {
-  return renderMapSvg(model, cells, 'w', 'Прогибы плиты w, мм (вниз +) — МКЭ MITC4', 'мм', 'sequential');
+  return renderMapSvg(model, cells, 'w', 'Прогибы плиты w, мм (вниз +) — МКЭ, треугольная сетка', 'мм', 'sequential');
 }
 
 /** Карта моментов Mx. */
@@ -294,6 +297,88 @@ export function renderInputDiagram(model: ParsedSlabDxf): string {
   }
   parts.push(
     `<text x="${padL}" y="${H - 12}" font-family="Helvetica" font-size="10" fill="#64768a">Схема построена по координатам из DXF; красные точки — колонны; оранжевый — пилоны; зелёный — стена; пунктир — области нагрузок</text>`,
+  );
+  parts.push('</svg>');
+  return parts.join('');
+}
+
+
+/** Схема нерегулярной треугольной сетки КЭ. */
+export function renderMeshDiagram(model: ParsedSlabDxf, mesh: FeaMesh): string {
+  const W = 1200;
+  const H = 700;
+  const slabPts = model.slab.pts;
+  const xs = slabPts.map((p) => p[0]);
+  const ys = slabPts.map((p) => p[1]);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  const padL = 50;
+  const padR = 280;
+  const padT = 70;
+  const padB = 45;
+  const k = Math.min((W - padL - padR) / (maxX - minX), (H - padT - padB) / (maxY - minY));
+  const ox = padL + (W - padL - padR - (maxX - minX) * k) / 2;
+  const oy = padT + maxY * k + (H - padT - padB - (maxY - minY) * k) / 2;
+  const X = (x: number): number => ox + x * k;
+  const Y = (y: number): number => oy - y * k;
+  const dPath = (pts: readonly Pt[]): string =>
+    `M ${pts.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' L ')} Z`;
+  const parts: string[] = [];
+  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`);
+  const clipD = [dPath(slabPts), ...model.openings.map((o) => dPath(o.pts))].join(' ');
+  parts.push(`<defs><clipPath id="slabclip-mesh"><path d="${clipD}" clip-rule="evenodd"/></clipPath></defs>`);
+  parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/>`);
+  parts.push(
+    `<text x="${padL}" y="30" font-family="Helvetica, Arial, sans-serif" font-size="19" font-weight="bold" fill="#142a40">Сетка конечных элементов (нерегулярная треугольная)</text>`,
+  );
+  parts.push(
+    `<text x="${padL}" y="52" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#64768a">Узлов: ${mesh.nodesMm.length} · элементов: ${mesh.triangles.length} · размер стороны КЭ: ${mesh.minEdgeMm.toFixed(0)}…${mesh.maxEdgeMm.toFixed(0)} мм</text>`,
+  );
+  parts.push(`<path d="${dPath(slabPts)}" fill="#eef5fb" stroke="#142a40" stroke-width="2"/>`);
+  parts.push('<g clip-path="url(#slabclip-mesh)">');
+  let edges = '';
+  for (const t of mesh.triangles) {
+    const a = mesh.nodesMm[t[0]];
+    const b = mesh.nodesMm[t[1]];
+    const c = mesh.nodesMm[t[2]];
+    if (!a || !b || !c) continue;
+    edges += `M${X(a[0]).toFixed(1)},${Y(a[1]).toFixed(1)} L${X(b[0]).toFixed(1)},${Y(b[1]).toFixed(1)} L${X(c[0]).toFixed(1)},${Y(c[1]).toFixed(1)} Z `;
+  }
+  parts.push(`<path d="${edges}" fill="none" stroke="#9fb4c7" stroke-width="0.6"/>`);
+  for (const p of mesh.nodesMm) {
+    parts.push(`<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="1.3" fill="#1b73bb"/>`);
+  }
+  parts.push('</g>');
+  for (const o of model.openings) parts.push(`<path d="${dPath(o.pts)}" fill="#fff" stroke="#142a40" stroke-width="1.7"/>`);
+  for (const s of model.walls) parts.push(`<path d="${dPath(s.pts)}" fill="rgba(45,124,49,0.35)" stroke="#2d7c31" stroke-width="1.4"/>`);
+  for (const s of model.pylons) parts.push(`<path d="${dPath(s.pts)}" fill="rgba(230,145,56,0.45)" stroke="#a15c00" stroke-width="1.2"/>`);
+  for (const s of model.columns) {
+    parts.push(`<circle cx="${X(s.centroid[0]).toFixed(1)}" cy="${Y(s.centroid[1]).toFixed(1)}" r="4.5" fill="#c0392b" stroke="#fff" stroke-width="1"/>`);
+  }
+  // легенда
+  const lx = W - padR + 24;
+  let ly = 100;
+  const line = (text: string, color = '#142a40', bold = false): void => {
+    parts.push(`<text x="${lx}" y="${ly}" font-family="Helvetica, Arial, sans-serif" font-size="12" ${bold ? 'font-weight="bold"' : ''} fill="${color}">${esc(text)}</text>`);
+    ly += 19;
+  };
+  line('Сетка КЭ', '#142a40', true);
+  line(`узлов: ${mesh.nodesMm.length}`, '#1b73bb');
+  line(`треугольников: ${mesh.triangles.length}`, '#142a40');
+  line(`макс. сторона: ${mesh.maxEdgeMm.toFixed(1)} мм`, '#142a40');
+  line(`мин. сторона: ${mesh.minEdgeMm.toFixed(1)} мм`, '#142a40');
+  line(`площадь: ${mesh.areaM2.toFixed(2)} м²`, '#142a40');
+  ly += 8;
+  line('Обозначения', '#142a40', true);
+  line('— границы треугольных КЭ', '#64768a');
+  line('● узлы сетки', '#1b73bb');
+  line('● колонны (точечная опора)', '#c0392b');
+  line('▭ пилоны (по площади)', '#a15c00');
+  line('▭ стена (по площади)', '#2d7c31');
+  parts.push(
+    `<text x="${padL}" y="${H - 12}" font-family="Helvetica" font-size="10" fill="#64768a">Сетка Делоне с ограничением максимального размера КЭ; узлы добавлены на границах плиты, отверстий, опор и нагрузок</text>`,
   );
   parts.push('</svg>');
   return parts.join('');
