@@ -19,6 +19,11 @@ interface Camera {
 }
 
 const DEFAULT_CAMERA: Camera = { yaw: -0.75, pitch: 0.42, zoom: 1, panX: 0, panY: 0 };
+const VIEW_PRESETS = {
+  iso: DEFAULT_CAMERA,
+  top: { yaw: -Math.PI / 2, pitch: 1.56, zoom: 1, panX: 0, panY: 0 },
+  side: { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0 },
+} as const satisfies Record<string, Camera>;
 
 function fmt(v: number, digits = 2): string {
   return v.toFixed(digits).replace('.', ',');
@@ -259,15 +264,23 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
     camera = { ...camera, zoom: 1, panX: 0, panY: 0 };
     render();
   });
-  const resetBtn = document.createElement('button');
-  resetBtn.type = 'button';
-  resetBtn.className = 'button button--ghost';
-  resetBtn.textContent = 'Сбросить вид';
-  resetBtn.addEventListener('click', () => {
-    camera = { ...DEFAULT_CAMERA };
-    render();
-  });
-  buttons.append(allBtn, resetBtn);
+  const viewButtons: { label: string; camera: Camera }[] = [
+    { label: 'Вид 3D', camera: VIEW_PRESETS.iso },
+    { label: 'Вид сверху', camera: VIEW_PRESETS.top },
+    { label: 'Вид сбоку', camera: VIEW_PRESETS.side },
+  ];
+  for (const preset of viewButtons) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'button button--ghost';
+    btn.textContent = preset.label;
+    btn.addEventListener('click', () => {
+      camera = { ...preset.camera };
+      render();
+    });
+    buttons.append(btn);
+  }
+  buttons.append(allBtn);
   controls.append(buttons);
 
   if (scene.warnings.length > 0) {
@@ -300,7 +313,7 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
       camera = {
         ...camera,
         yaw: camera.yaw - dx * 0.008,
-        pitch: Math.max(-1.45, Math.min(1.45, camera.pitch + dy * 0.006)),
+        pitch: Math.max(-1.56, Math.min(1.56, camera.pitch + dy * 0.006)),
       };
     }
     render();
