@@ -43,7 +43,7 @@ describe('сжимающая сила N в зависимости от этаж�
     expect(res5.figures?.[0]?.svg).toContain('Сжимающая сила N на вертикальные конструкции');
     expect(res5.figures?.[0]?.svg).toContain('5 этажей');
     expect(res5.figures?.[0]?.svg).toContain('N = 20,93 тс');
-    expect(res5.figures?.[0]?.svg).toContain('q = 16,05 тс/м');
+    expect(res5.figures?.[0]?.svg).toContain('q = 11,00 тс/м');
 
     const k1 = row('К1 — Колонна', v5);
     expect(k1?.value).toBeCloseTo(20.93, 2);
@@ -51,9 +51,9 @@ describe('сжимающая сила N в зависимости от этаж�
     expect(String(k1?.formula)).toContain('на 1 этаж N = 4,19 тс');
 
     const wallN = row('С1 — Стена (N)', v5);
-    expect(wallN?.value).toBeCloseTo(72.22, 1);
+    expect(wallN?.value).toBeCloseTo(22.0, 1);
     const wallQ = row('С1 — Стена (q на 1 пог. м)', v5);
-    expect(wallQ?.value).toBeCloseTo(16.05, 2);
+    expect(wallQ?.value).toBeCloseTo(11.0, 2);
     expect(wallQ?.unit).toBe('тс/м');
 
     const total = row('Суммарная сила N на все опоры', v5);
@@ -65,7 +65,7 @@ describe('сжимающая сила N в зависимости от этаж�
     const v1 = values({ floors: 1 });
     const k1 = row('К1 — Колонна', v1);
     expect(k1?.value).toBeCloseTo(4.19, 2);
-    expect(row('С1 — Стена (q на 1 пог. м)', v1)?.value).toBeCloseTo(3.21, 2);
+    expect(row('С1 — Стена (q на 1 пог. м)', v1)?.value).toBeCloseTo(2.20, 2);
   });
 
   it('проверяет исходные данные', () => {

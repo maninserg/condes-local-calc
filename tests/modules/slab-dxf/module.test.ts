@@ -2,7 +2,7 @@
  * Тесты модуля «Плита перекрытия по DXF: МКЭ и подбор арматуры».
  *
  * Тестовая плита — public/slab.dxf (из My_apps/slab.dxf, два отверстия,
- * 6 колонн, 8 пилонов, стена, нагрузки LOAD_AR_P_0.5-1.0 и LOAD_AR_V_1.5-1.0).
+ * 6 колонн, 8 пилонов, 3 стены, нагрузки LOAD_AR_P_0.5-1.0 и LOAD_AR_V_1.5-1.0).
  */
 
 import { readFileSync } from 'node:fs';
@@ -70,7 +70,7 @@ describe('парсер DXF и слои нагрузок', () => {
     expect(model.openings).toHaveLength(2);
     expect(model.columns).toHaveLength(6);
     expect(model.pylons).toHaveLength(8);
-    expect(model.walls).toHaveLength(1);
+    expect(model.walls).toHaveLength(3);
     expect(model.loads).toHaveLength(2);
     expect(model.loads.map((l) => l.qDesign).sort()).toEqual([0.5, 1.5]);
     expect(model.loads.map((l) => l.layer).sort()).toEqual(['LOAD_AR_P_0.5-1.0', 'LOAD_AR_V_1.5-1.0']);
@@ -171,8 +171,8 @@ describe('полный расчёт тестовой плиты', () => {
     expect(rowNumber('Чистая площадь плиты', v)).toBeCloseTo(108.14, 1);
     expect(rowNumber('Колонн', v)).toBe(6);
     expect(rowNumber('Пилонов', v)).toBe(8);
-    expect(rowNumber('Узлов сетки', v)).toBe(1624);
-    expect(rowNumber('Конечных элементов', v)).toBe(3065);
+    expect(rowNumber('Узлов сетки', v)).toBe(1628);
+    expect(rowNumber('Конечных элементов', v)).toBe(3073);
     expect(rowNumber('Максимальный размер КЭ (факт)', v)).toBeLessThanOrEqual(500);
     expect(rowNumber('Погрешность равновесия', v)).toBeLessThan(0.01);
     expect(rowNumber('Сумма реакций', v)).toBeCloseTo(rowNumber('Суммарная нагрузка', v), 1);
@@ -194,7 +194,7 @@ describe('полный расчёт тестовой плиты', () => {
   it('подбор по предельным усилиям даёт ожидаемые площади и рекомендации', () => {
     expect(rowNumber('As снизу по X', v)).toBeCloseTo(1.55, 2);
     expect(rowNumber('As снизу по Y', v)).toBeCloseTo(0.88, 2);
-    expect(rowNumber("A's сверху по X", v)).toBeCloseTo(2.84, 2);
+    expect(rowNumber("A's сверху по X", v)).toBeCloseTo(2.83, 2);
     expect(rowNumber("A's сверху по Y", v)).toBeCloseTo(3.88, 2);
     expect(String(row("A's сверху по X", v)?.formula)).toContain('реком.');
   });
@@ -223,7 +223,7 @@ describe('полный расчёт тестовой плиты', () => {
     const meshFig = result.figures?.[1];
     expect(meshFig?.placement).toBe('top');
     expect(meshFig?.svg).toContain('Сетка конечных элементов');
-    expect(meshFig?.svg).toContain('треугольников: 3065');
+    expect(meshFig?.svg).toContain('треугольников: 3073');
     for (const figure of result.figures?.slice(2) ?? []) {
       expect(figure.svg).toContain('<svg');
       expect(figure.placement).toBe('after');
@@ -373,19 +373,19 @@ describe('грузовые площади и сила N на вертикаль�
     expect(model).toBeDefined();
     if (!model) return;
     const tr = calculateTributary(model);
-    expect(tr.zones).toHaveLength(15);
+    expect(tr.zones).toHaveLength(17);
     expect(tr.zones.filter((z) => z.kind === 'column')).toHaveLength(6);
     expect(tr.zones.filter((z) => z.kind === 'pylon')).toHaveLength(8);
-    expect(tr.zones.filter((z) => z.kind === 'wall')).toHaveLength(1);
+    expect(tr.zones.filter((z) => z.kind === 'wall')).toHaveLength(3);
     expect(tr.totalAreaM2).toBeCloseTo(108.14, 2);
     expect(tr.totalLoadT).toBeCloseTo(84.2, 1);
     const k1 = tr.zones.find((z) => z.id === 'К1');
     expect(k1?.areaM2).toBeCloseTo(5.06, 2);
     expect(k1?.loadT).toBeCloseTo(4.19, 1);
     const wall = tr.zones.find((z) => z.kind === 'wall');
-    expect(wall?.wallLengthM).toBeCloseTo(4.5, 2);
-    expect(wall?.loadT).toBeCloseTo(14.44, 1);
-    expect(wall?.qLinearTPerM).toBeCloseTo(3.21, 2);
+    expect(wall?.wallLengthM).toBeCloseTo(2.0, 2);
+    expect(wall?.loadT).toBeCloseTo(4.40, 1);
+    expect(wall?.qLinearTPerM).toBeCloseTo(2.20, 2);
   });
 
   it('в расчёте плит больше нет чекбокса силы N', () => {
