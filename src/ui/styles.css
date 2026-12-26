@@ -1083,6 +1083,10 @@ a {
   gap: 14px 24px;
 }
 
+.building-viewer__controls-grid--three {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 0.8fr);
+}
+
 .building-viewer__section {
   min-width: 0;
 }

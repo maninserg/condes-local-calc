@@ -81,6 +81,11 @@ describe('3D-модель здания по поэтажным DXF', () => {
     expect(foundationFaces.every((f) => f.color === '#9C755F')).toBe(true);
     expect(scene.faces.some((f) => f.category === 'slabOpenings')).toBe(true);
     expect(scene.faces.some((f) => f.category === 'openings')).toBe(true);
+    expect(scene.concretes).toEqual(['B25', 'B30']);
+    expect(scene.faces.every((f) => /^B\d+$/.test(f.concrete))).toBe(true);
+    expect(foundationFaces.every((f) => f.concrete === 'B30')).toBe(true);
+    expect(scene.faces.some((f) => f.category === 'walls' && f.concrete === 'B25')).toBe(true);
+    expect(scene.faces.some((f) => f.category === 'walls' && f.concrete === 'B30')).toBe(true);
   });
 
   it('модуль выводит модель и этажи, принимает JSON распакованных файлов', () => {

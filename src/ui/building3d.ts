@@ -77,6 +77,7 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
 
   const visibleCategories = new Set<BuildingCategory>(scene.categories.map((c) => c.id));
   const visibleFloors = new Set<number>(scene.floors.map((f) => f.floor));
+  const visibleConcretes = new Set<string>(scene.concretes);
   let camera: Camera = { ...DEFAULT_CAMERA };
 
   const render = (): void => {
@@ -133,6 +134,7 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
     for (const face of scene.faces) {
       if (!visibleCategories.has(face.category)) continue;
       if (!visibleFloors.has(face.floor)) continue;
+      if (!visibleConcretes.has(face.concrete)) continue;
       const outer: [number, number][] = [];
       let depth = 0;
       for (const p of face.pts) {
@@ -244,9 +246,31 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
     label.append(input, text);
     floorList.append(label);
   }
+  const concreteList = document.createElement('div');
+  concreteList.className = 'building-viewer__checks';
+  for (const concrete of scene.concretes) {
+    const label = document.createElement('label');
+    label.className = 'building-viewer__check';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = true;
+    input.addEventListener('change', () => {
+      if (input.checked) visibleConcretes.add(concrete);
+      else visibleConcretes.delete(concrete);
+      render();
+    });
+    const text = document.createElement('span');
+    text.textContent = concrete;
+    label.append(input, text);
+    concreteList.append(label);
+  }
   const sections = document.createElement('div');
-  sections.className = 'building-viewer__controls-grid';
-  sections.append(makeSection('Типы конструкций', catList), makeSection('Этажи', floorList));
+  sections.className = 'building-viewer__controls-grid building-viewer__controls-grid--three';
+  sections.append(
+    makeSection('Типы конструкций', catList),
+    makeSection('Этажи', floorList),
+    makeSection('Классы бетона', concreteList),
+  );
   controls.append(sections);
 
   const buttons = document.createElement('div');
@@ -258,6 +282,7 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
   allBtn.addEventListener('click', () => {
     for (const cat of scene.categories) visibleCategories.add(cat.id);
     for (const floor of scene.floors) visibleFloors.add(floor.floor);
+    for (const concrete of scene.concretes) visibleConcretes.add(concrete);
     for (const input of controls.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
       input.checked = true;
     }

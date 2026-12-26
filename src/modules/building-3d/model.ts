@@ -20,6 +20,8 @@ export interface SceneFace {
   readonly alpha?: number;
   readonly category: BuildingCategory;
   readonly floor: number;
+  /** Класс бетона из имени слоя, например B25. */
+  readonly concrete: string;
 }
 
 export interface FloorInfo {
@@ -41,6 +43,8 @@ export interface BuildingScene {
   readonly faces: readonly SceneFace[];
   readonly floors: readonly FloorInfo[];
   readonly categories: readonly CategoryInfo[];
+  /** Классы бетона, встречающиеся в модели (B25, B30, …). */
+  readonly concretes: readonly string[];
   readonly stats: {
     floors: number;
     walls: number;
@@ -127,6 +131,7 @@ function addPlate(
   color: string,
   category: BuildingCategory,
   floor: number,
+  concrete: string,
   alpha?: number,
 ): void {
   if (!(z1 - z0 > 1e-5)) return;
@@ -142,6 +147,7 @@ function addPlate(
     color,
     category,
     floor,
+    concrete,
     ...(alpha !== undefined ? { alpha } : {}),
   });
 }
@@ -153,6 +159,7 @@ interface SlabWorld {
   readonly category: BuildingCategory;
   readonly color: string;
   readonly floor: number;
+  readonly concrete: string;
 }
 
 /** Горизонтальная пластина плиты (без толщины) с отверстиями. */
@@ -165,6 +172,7 @@ function addSlabFaces(faces: SceneFace[], slab: SlabWorld, floor: number): void 
     color: slab.color,
     category: slab.category,
     floor,
+    concrete: slab.concrete,
   });
   // полупрозрачные маркеры отверстий (тип «Отверстия в плитах»)
   for (const hole of slab.holesMm) {
@@ -174,6 +182,7 @@ function addSlabFaces(faces: SceneFace[], slab: SlabWorld, floor: number): void 
       alpha: 0.25,
       category: 'slabOpenings',
       floor,
+      concrete: slab.concrete,
     });
   }
 }
@@ -222,6 +231,18 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
   let statsOpenings = 0;
   let statsWalls = 0;
   let statsPylons = 0;
+  const concreteSet = new Set<string>();
+  for (const fp of floors) {
+    for (const item of [...fp.walls, ...fp.pylons, ...fp.slabs, ...fp.foundationSlabs]) {
+      concreteSet.add(item.concrete);
+    }
+  }
+  const concretes = [...concreteSet].sort((a, b) => {
+    const na = Number(a.replace(/^B/i, ''));
+    const nb = Number(b.replace(/^B/i, ''));
+    if (Number.isFinite(na) && Number.isFinite(nb) && na !== nb) return na - nb;
+    return a.localeCompare(b);
+  });
 
   floors.forEach((fp, floorIndex) => {
     const baseZ = prevTop;
@@ -248,6 +269,7 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
         category: 'foundation',
         color: CATEGORY_COLOR.get('foundation')!,
         floor: fp.floor,
+        concrete: slab.concrete,
       };
       foundationWorld.push(world);
       addSlabFaces(faces, world, fp.floor);
@@ -273,6 +295,7 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
         category: 'slabs',
         color: CATEGORY_COLOR.get('slabs')!,
         floor: fp.floor,
+        concrete: slab.concrete,
       };
       upperWorld.push(world);
       addSlabFaces(faces, world, fp.floor);
@@ -362,6 +385,7 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
               CATEGORY_COLOR.get('openings')!,
               'openings',
               fp.floor,
+              wall.concrete,
               0.22,
             );
           }
@@ -400,6 +424,7 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
               CATEGORY_COLOR.get('walls')!,
               'walls',
               fp.floor,
+              wall.concrete,
             );
           }
         }
@@ -426,6 +451,7 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
           CATEGORY_COLOR.get('pylons')!,
           'pylons',
           fp.floor,
+          pylon.concrete,
         );
       }
     }
@@ -475,6 +501,7 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
     faces,
     floors: floorInfos,
     categories: BUILDING_CATEGORIES,
+    concretes,
     stats: {
       floors: floors.length,
       walls: statsWalls,
