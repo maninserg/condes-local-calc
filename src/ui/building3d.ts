@@ -55,13 +55,13 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
   canvas.className = 'building-viewer__canvas';
   canvasWrap.append(canvas);
 
-  const side = document.createElement('aside');
-  side.className = 'building-viewer__side';
+  const controls = document.createElement('div');
+  controls.className = 'building-viewer__controls';
 
   const stats = document.createElement('div');
   stats.className = 'building-viewer__stats';
   stats.textContent = `Этажей: ${scene.stats.floors} · стен: ${scene.stats.walls} · пилонов: ${scene.stats.pylons} · плит: ${scene.stats.slabs} · фундамент: ${scene.stats.foundation}`;
-  side.append(stats);
+  controls.append(stats);
 
   const visibleCategories = new Set<BuildingCategory>(scene.categories.map((c) => c.id));
   const visibleFloors = new Set<number>(scene.floors.map((f) => f.floor));
@@ -179,15 +179,16 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
     ctx.fillText('Тяните мышью — вращение, колесо — масштаб, двойной клик — сброс', 14, cssH - 14);
   };
 
-  const addSection = (title: string): HTMLElement => {
-    const h = document.createElement('div');
-    h.className = 'building-viewer__title';
-    h.textContent = title;
-    side.append(h);
-    return h;
+  const makeSection = (title: string, content: HTMLElement): HTMLElement => {
+    const block = document.createElement('div');
+    block.className = 'building-viewer__section';
+    const heading = document.createElement('div');
+    heading.className = 'building-viewer__title';
+    heading.textContent = title;
+    block.append(heading, content);
+    return block;
   };
 
-  addSection('Категории');
   const catList = document.createElement('div');
   catList.className = 'building-viewer__checks';
   for (const cat of scene.categories) {
@@ -209,9 +210,6 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
     label.append(input, swatch, text);
     catList.append(label);
   }
-  side.append(catList);
-
-  addSection('Этажи');
   const floorList = document.createElement('div');
   floorList.className = 'building-viewer__floors';
   for (const floor of [...scene.floors].sort((a, b) => a.floor - b.floor)) {
@@ -230,7 +228,10 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
     label.append(input, text);
     floorList.append(label);
   }
-  side.append(floorList);
+  const sections = document.createElement('div');
+  sections.className = 'building-viewer__controls-grid';
+  sections.append(makeSection('Категории', catList), makeSection('Этажи', floorList));
+  controls.append(sections);
 
   const buttons = document.createElement('div');
   buttons.className = 'building-viewer__buttons';
@@ -241,7 +242,7 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
   allBtn.addEventListener('click', () => {
     for (const cat of scene.categories) visibleCategories.add(cat.id);
     for (const floor of scene.floors) visibleFloors.add(floor.floor);
-    for (const input of side.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
+    for (const input of controls.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
       input.checked = true;
     }
     camera = { ...camera, zoom: 1 };
@@ -256,16 +257,16 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
     render();
   });
   buttons.append(allBtn, resetBtn);
-  side.append(buttons);
+  controls.append(buttons);
 
   if (scene.warnings.length > 0) {
     const warn = document.createElement('div');
     warn.className = 'building-viewer__warnings';
     warn.textContent = scene.warnings.slice(0, 4).join(' · ');
-    side.append(warn);
+    controls.append(warn);
   }
 
-  root.append(canvasWrap, side);
+  root.append(canvasWrap, controls);
   host.prepend(root);
 
   let drag: { x: number; y: number } | null = null;
