@@ -26,8 +26,8 @@ const TOP_FLOOR = dxf(
   poly('WALL_200_B25', [[0, 0], [10000, 0]]),
   poly('WALL_200_B25', [[0, 8000], [10000, 8000]]),
   poly('PYLON_400_B30', [[4700, 5000], [5300, 5000]]),
-  poly('WOPEN_2100', [[2000, 0], [3000, 0]]),
-  poly('WINDOW_1500', [[6000, 0], [7000, 0]]),
+  poly('WOPEN_0_2100', [[2000, 0], [3000, 0]]),
+  poly('WOPEN_900_1500', [[6000, 0], [7000, 0]]),
 );
 
 const LOWER_FLOOR = dxf(
@@ -37,7 +37,7 @@ const LOWER_FLOOR = dxf(
   poly('WALL_300_B30', [[0, 0], [10000, 0]]),
   poly('WALL_300_B30', [[0, 8000], [10000, 8000]]),
   poly('PYLON_400_B30', [[4700, 5000], [5300, 5000]]),
-  poly('WOPEN_2100', [[2000, 0], [3000, 0]]),
+  poly('WOPEN_0_2100', [[2000, 0], [3000, 0]]),
 );
 
 const FILES = [
@@ -65,8 +65,7 @@ describe('3D-модель здания по поэтажным DXF', () => {
     expect(scene.stats.slabs).toBe(3); // 2 плиты перекрытий + балкон
     expect(scene.stats.walls).toBe(4);
     expect(scene.stats.pylons).toBe(2);
-    expect(scene.stats.openings).toBe(2);
-    expect(scene.stats.windows).toBe(1);
+    expect(scene.stats.openings).toBe(3);
     expect(scene.faces.length).toBeGreaterThan(20);
     expect(scene.floors.map((f) => f.label)).toEqual(['F-1', 'F01']);
     expect(scene.floors[1]?.baseZ).toBeCloseTo(3.5, 3);
@@ -77,7 +76,8 @@ describe('3D-модель здания по поэтажным DXF', () => {
     const hasBalcony = scene.faces.some((f) => f.category === 'balconies');
     expect(hasBalcony).toBe(true);
     expect(scene.faces.some((f) => f.category === 'foundation')).toBe(true);
-    expect(scene.faces.some((f) => f.category === 'windows')).toBe(true);
+    expect(scene.faces.some((f) => f.category === 'openings')).toBe(true);
+    expect(scene.categories.some((c) => (c.id as string) === 'windows')).toBe(false);
   });
 
   it('модуль выводит модель и этажи, принимает JSON распакованных файлов', () => {

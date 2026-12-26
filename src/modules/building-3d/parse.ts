@@ -29,6 +29,8 @@ export interface PylonItem {
 
 export interface OpeningItem {
   readonly layer: string;
+  /** Низ проёма от уровня плиты (пола), мм. */
+  readonly bottomMm: number;
   readonly heightMm: number;
   readonly poly: Poly2;
 }
@@ -55,7 +57,6 @@ export interface FloorPlan {
   readonly walls: readonly WallItem[];
   readonly pylons: readonly PylonItem[];
   readonly openings: readonly OpeningItem[];
-  readonly windows: readonly OpeningItem[];
   readonly slabs: readonly SlabItem[];
   readonly foundationSlabs: readonly SlabItem[];
   readonly slabOpenings: readonly SlabOpeningItem[];
@@ -75,8 +76,8 @@ export interface ParsedBuilding {
 const NAME_RE = /^F(-?\d+)_H(\d+(?:[.,]\d+)?)\.dxf$/i;
 const WALL_RE = /^WALL_(\d+(?:[.,]\d+)?)_(B\d+)$/i;
 const PYLON_RE = /^PYLON_(\d+(?:[.,]\d+)?)_(B\d+)$/i;
-const WOPEN_RE = /^WOPEN_(\d+(?:[.,]\d+)?)$/i;
-const WINDOW_RE = /^WINDOW_(\d+(?:[.,]\d+)?)$/i;
+// WOPEN_<низ от уровня плиты>_<высота>; старый формат WOPEN_<высота> -> низ 0
+const WOPEN_RE = /^WOPEN_(\d+(?:[.,]\d+)?)(?:_(\d+(?:[.,]\d+)?))?$/i;
 const SLAB_RE = /^SLAB_(\d+(?:[.,]\d+)?)_(B\d+)(?:_Z([+-]?\d+(?:[.,]\d+)?))?$/i;
 const FOUND_RE = /^FOUND_(\d+(?:[.,]\d+)?)_(B\d+)(?:_Z([+-]?\d+(?:[.,]\d+)?))?$/i;
 const SLAB_OPEN_RE = /^SLAB_OPEN(?:([+-]?\d+(?:[.,]\d+)?))?$/i;
@@ -167,7 +168,6 @@ export function parseFloorDxf(file: ArchiveDxfFile): { floor?: FloorPlan; warnin
   const walls: WallItem[] = [];
   const pylons: PylonItem[] = [];
   const openings: OpeningItem[] = [];
-  const windows: OpeningItem[] = [];
   const slabs: SlabItem[] = [];
   const foundationSlabs: SlabItem[] = [];
   const slabOpenings: SlabOpeningItem[] = [];
@@ -190,12 +190,14 @@ export function parseFloorDxf(file: ArchiveDxfFile): { floor?: FloorPlan; warnin
     }
     if ((m = WOPEN_RE.exec(layer))) {
       if (poly.pts.length < 2) continue;
-      openings.push({ layer, heightMm: num(m[1]), poly });
-      continue;
-    }
-    if ((m = WINDOW_RE.exec(layer))) {
-      if (poly.pts.length < 2) continue;
-      windows.push({ layer, heightMm: num(m[1]), poly });
+      const first = num(m[1]);
+      const second = m[2] ? num(m[2]) : null;
+      openings.push({
+        layer,
+        bottomMm: second === null ? 0 : first,
+        heightMm: second === null ? first : second,
+        poly,
+      });
       continue;
     }
     if ((m = SLAB_RE.exec(layer))) {
@@ -228,7 +230,6 @@ export function parseFloorDxf(file: ArchiveDxfFile): { floor?: FloorPlan; warnin
       walls,
       pylons,
       openings,
-      windows,
       slabs,
       foundationSlabs,
       slabOpenings,

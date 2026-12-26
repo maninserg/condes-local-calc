@@ -12,7 +12,6 @@ export type BuildingCategory =
   | 'foundation'
   | 'balconies'
   | 'openings'
-  | 'windows'
   | 'slabOpenings'
   | 'foundationOpenings';
 
@@ -57,7 +56,6 @@ export interface BuildingScene {
     slabs: number;
     foundation: number;
     openings: number;
-    windows: number;
   };
   readonly warnings: readonly string[];
   readonly bounds: {
@@ -77,7 +75,6 @@ export const BUILDING_CATEGORIES: readonly CategoryInfo[] = [
   { id: 'foundation', label: 'Фундаментная плита', color: '#7d8c9b' },
   { id: 'balconies', label: 'Балконные плиты', color: '#c0a98a' },
   { id: 'openings', label: 'Проёмы в стенах', color: '#12b4d6' },
-  { id: 'windows', label: 'Окна', color: '#e6b84a' },
   { id: 'slabOpenings', label: 'Отверстия в плитах', color: '#a9bccd' },
   { id: 'foundationOpenings', label: 'Отверстия в фундаменте', color: '#a9bccd' },
 ];
@@ -206,25 +203,29 @@ function addSlabFaces(faces: SceneFace[], slab: SlabWorld, floor: number): void 
 interface OpeningSegment {
   readonly a: Pt2;
   readonly b: Pt2;
+  readonly bottomM: number;
   readonly heightM: number;
-  readonly category: 'openings' | 'windows';
   readonly key: string;
 }
 
 function buildOpeningSegments(floor: FloorPlan): OpeningSegment[] {
   const out: OpeningSegment[] = [];
-  const pushPoly = (poly: { pts: readonly Pt2[]; closed: boolean }, heightMm: number, category: 'openings' | 'windows', idx: number): void => {
-    const pts = poly.pts;
-    const count = poly.closed ? pts.length : pts.length - 1;
+  floor.openings.forEach((op, idx) => {
+    const pts = op.poly.pts;
+    const count = op.poly.closed ? pts.length : pts.length - 1;
     for (let i = 0; i < count; i += 1) {
       const a = pts[i]!;
       const b = pts[(i + 1) % pts.length]!;
       if (Math.hypot(b.x - a.x, b.y - a.y) < 1) continue;
-      out.push({ a, b, heightM: mm(heightMm), category, key: `${category}-${idx}-${i}` });
+      out.push({
+        a,
+        b,
+        bottomM: mm(op.bottomMm),
+        heightM: mm(op.heightMm),
+        key: `openings-${idx}-${i}`,
+      });
     }
-  };
-  floor.openings.forEach((op, i) => pushPoly(op.poly, op.heightMm, 'openings', i));
-  floor.windows.forEach((win, i) => pushPoly(win.poly, win.heightMm, 'windows', i));
+  });
   return out;
 }
 
@@ -241,7 +242,6 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
   let statsSlabs = 0;
   let statsFoundation = 0;
   let statsOpenings = 0;
-  let statsWindows = 0;
   let statsWalls = 0;
   let statsPylons = 0;
 
@@ -380,8 +380,8 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
           const s0 = Math.max(0, Math.min(sc, sd));
           const s1 = Math.min(L, Math.max(sc, sd));
           if (s1 - s0 < 0.001) continue;
-          const z0 = zBot;
-          const z1 = Math.min(zTop, zBot + seg.heightM);
+          const z0 = Math.max(zBot, zBot + seg.bottomM);
+          const z1 = Math.min(zTop, zBot + seg.bottomM + seg.heightM);
           if (!(z1 > z0 + 0.01)) continue;
           cuts.push({ s0, s1, z0, z1, seg });
           if (!markerAdded.has(seg.key)) {
@@ -392,10 +392,10 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
               wallPointAt(s1),
               z0,
               z1,
-              CATEGORY_COLOR.get(seg.category)!,
-              seg.category,
+              CATEGORY_COLOR.get('openings')!,
+              'openings',
               fp.floor,
-              seg.category === 'windows' ? 0.42 : 0.22,
+              0.22,
             );
           }
         }
@@ -464,7 +464,6 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
     }
 
     statsOpenings += fp.openings.length;
-    statsWindows += fp.windows.length;
 
     floorInfos.push({
       floor: fp.floor,
@@ -516,7 +515,6 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
       slabs: statsSlabs,
       foundation: statsFoundation,
       openings: statsOpenings,
-      windows: statsWindows,
     },
     warnings,
     bounds: { minX, maxX, minY, maxY, minZ, maxZ },
