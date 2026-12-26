@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <title>Памятка по созданию DXF для 3D-модели здания</title>
+    <style>
+      :root {
+        --ink: #142a40;
+        --muted: #64768a;
+        --accent: #1b73bb;
+        --bg: #f4f8fb;
+        --line: #d8e2ea;
+        --mono: ui-monospace, Menlo, Consolas, monospace;
+        --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 28px 16px 50px;
+        background: var(--bg);
+        color: var(--ink);
+        font: 15px/1.55 var(--sans);
+      }
+      main {
+        max-width: 980px;
+        margin: 0 auto;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 30px 34px;
+      }
+      h1 { margin: 0 0 6px; font-size: 26px; }
+      .lead { margin: 0 0 22px; color: var(--muted); }
+      h2 { margin: 26px 0 8px; font-size: 18px; border-bottom: 1px solid var(--line); padding-bottom: 5px; }
+      h3 { margin: 16px 0 6px; font-size: 15px; }
+      p, li { margin: 5px 0; }
+      code, pre {
+        font-family: var(--mono);
+        background: #eef5fb;
+        border-radius: 5px;
+      }
+      code { padding: 1px 5px; font-size: 13px; }
+      pre { padding: 12px 14px; overflow-x: auto; font-size: 13px; line-height: 1.45; }
+      table { width: 100%; border-collapse: collapse; margin: 10px 0 16px; font-size: 14px; }
+      th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+      th { background: #f5f7fa; }
+      .note {
+        border-left: 3px solid var(--accent);
+        background: #eef5fb;
+        padding: 10px 14px;
+        margin: 12px 0;
+        border-radius: 0 6px 6px 0;
+      }
+      .checklist li { list-style: none; margin-left: -18px; }
+      .checklist li::before { content: "☐ "; color: var(--accent); }
+      a { color: var(--accent); }
+      .download-link {
+        display: inline-block;
+        padding: 10px 16px;
+        border-radius: 8px;
+        background: var(--accent);
+        color: #fff;
+        font-weight: 600;
+        font-size: 14px;
+        text-decoration: none;
+      }
+      .download-link:hover { background: #155f9e; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Памятка по созданию DXF для 3D-модели здания</h1>
+      <p class="lead">Формат поэтажных DXF-файлов, имена слоёв и правила геометрии для модуля «3D-модель здания по поэтажным DXF».</p>
+      <p><a class="download-link" href="./building-example.zip?v=1" download="building-example.zip">Скачать пример архива (building-example.zip)</a></p>
+      <p>В окне расчёта рядом с полем загрузки есть кнопка <b>«Загрузить пример»</b> — она сразу подставляет этот же архив в поле, без скачивания и ручного выбора файла.</p>
+
+      <h2>1. Общие требования</h2>
+      <ul>
+        <li>Один расчёт — один <b>ZIP-архив</b> с поэтажными DXF. Внутри архива могут быть вложенные папки; учитывается только имя файла без пути. Файл <code>README.txt</code> и другие не-DXF файлы игнорируются.</li>
+        <li>Формат каждого файла — <b>ASCII DXF</b> (в AutoCAD: «Сохранить как» → <b>AutoCAD 2013 DXF</b> или новее). DWG и бинарный DXF не подходят.</li>
+        <li>Единицы чертежа — <b>миллиметры</b> (1 единица = 1 мм). Начало координат может быть любым, планы этажей должны быть совмещены друг с другом в одних координатах.</li>
+        <li>Чертёж плоский: все элементы рисуются в плоскости <code>Z = 0</code>; высотные отметки задаются именами файлов и слоёв.</li>
+        <li>Геометрия читается из секции <code>ENTITIES</code>; поддерживаются только полилинии <code>LWPOLYLINE</code> (не <code>LINE</code>, не <code>ARC</code>, не <code>SPLINE</code>).</li>
+        <li>Слои — латиницей, без пробелов; регистр букв в имени слоя и файла не важен. Кириллицу в именах слоёв не использовать.</li>
+        <li>Класс бетона в имени слоя — <code>B25</code>, <code>B30</code>, …; он используется для цветовой фильтрации в 3D-окне.</li>
+        <li>Лишние объекты и слои удалить, выполнить <code>PURGE</code>.</li>
+      </ul>
+
+      <h2>2. Имя файла этажа</h2>
+      <p><code>F&lt;этаж&gt;_H&lt;высота&gt;.dxf</code>, например <code>F-2_H3500.dxf</code>, <code>F-1_H3500.dxf</code>, <code>F01_H3000.dxf</code>, <code>F10_H3000.dxf</code>.</p>
+      <ul>
+        <li><b>этаж</b> — номер этажа; подземные этажи отрицательные (<code>F-2</code>, <code>F-1</code>), надземные положительные (<code>F01</code>, <code>F02</code>, …).</li>
+        <li><b>H</b> — высота этажа в мм: расстояние <b>от верха нижнего перекрытия до верха верхнего перекрытия</b> этого файла. Например, <code>H3000</code> — 3 м.</li>
+        <li>В каждом файле рисуются вертикальные конструкции этажа (стены, пилоны, проёмы) и плита перекрытия <b>над</b> ними.</li>
+        <li>Фундаментная плита лежит в самом нижнем файле (обычно <code>F-2_H3500.dxf</code>).</li>
+        <li>Этажи сортируются по номеру автоматически; файлы с одинаковым номером этажа считаются дубликатами — берётся первый.</li>
+      </ul>
+
+      <h2>3. Слои</h2>
+      <table>
+        <thead>
+          <tr><th>Назначение</th><th>Имя слоя</th><th>Что рисовать</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Стены</td>
+            <td><code>WALL_&lt;t&gt;_&lt;B&gt;</code></td>
+            <td><code>LWPOLYLINE</code> по срединной линии стены; <code>t</code> — толщина, мм; <code>B</code> — класс бетона. Например, <code>WALL_250_B25</code>. Можно одну полилинию из нескольких сегментов.</td>
+          </tr>
+          <tr>
+            <td>Пилоны</td>
+            <td><code>PYLON_&lt;t&gt;_&lt;B&gt;</code></td>
+            <td><code>LWPOLYLINE</code> по срединной линии/оси пилона; <code>t</code> — толщина, мм; <code>B</code> — класс бетона. Например, <code>PYLON_400_B30</code>.</td>
+          </tr>
+          <tr>
+            <td>Проёмы в стенах</td>
+            <td><code>WOPEN_&lt;низ&gt;_&lt;H&gt;</code></td>
+            <td><code>LWPOLYLINE</code> по оси стены на участке проёма. <code>низ</code> — высота низа проёма от уровня плиты (пола), мм; <code>H</code> — высота проёма, мм. Например, <code>WOPEN_0_2100</code> — дверной, <code>WOPEN_900_1500</code> — оконный. Устаревший формат <code>WOPEN_&lt;H&gt;</code> трактуется как низ 0.</td>
+          </tr>
+          <tr>
+            <td>Плиты перекрытий</td>
+            <td><code>SLAB_&lt;t&gt;_&lt;B&gt;[_Z±&lt;h&gt;]</code></td>
+            <td>Замкнутая <code>LWPOLYLINE</code> — контур плиты. <code>t</code> — толщина, мм; <code>B</code> — класс бетона; необязательная отметка <code>Z±h</code> смещает плиту по вертикали относительно основной отметки этажа, мм (например, <code>SLAB_150_B25_Z-1500</code> — балконная плита ниже перекрытия).</td>
+          </tr>
+          <tr>
+            <td>Фундаментная плита</td>
+            <td><code>FOUND_&lt;t&gt;_&lt;B&gt;[_Z±&lt;h&gt;]</code></td>
+            <td>Замкнутая <code>LWPOLYLINE</code> — контур фундаментной плиты в самом нижнем файле. Например, <code>FOUND_600_B30</code>.</td>
+          </tr>
+          <tr>
+            <td>Отверстия в плитах</td>
+            <td><code>SLAB_OPEN[_Z±&lt;h&gt;]</code></td>
+            <td>Замкнутые <code>LWPOLYLINE</code> внутри контура плиты (каждое отверстие — отдельная полилиния). Отметка <code>Z</code> должна совпадать с отметкой плиты.</td>
+          </tr>
+          <tr>
+            <td>Отверстия в фундаменте</td>
+            <td><code>FOUND_OPEN[_Z±&lt;h&gt;]</code></td>
+            <td>Замкнутые <code>LWPOLYLINE</code> внутри контура фундаментной плиты.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="note">Слоя <code>WINDOW_*</code> нет: оконные проёмы задаются слоем <code>WOPEN_&lt;низ&gt;_&lt;H&gt;</code> по оси стены. Проёмы вырезаются из стены автоматически, стены и пилоны автоматически привязываются к верхней и нижней плитам по отметкам <code>Z</code> и высоте этажа.</p>
+
+      <h2>4. Порядок работы в AutoCAD</h2>
+      <ol>
+        <li>Создайте новый чертёж в мм, нарисуйте план этажа в координатах X–Y: стены — по срединной линии, пилоны — по оси, плиты и отверстия — замкнутыми полилиниями.</li>
+        <li>Задайте слои строго по таблице выше: имя слоя одновременно задаёт толщину и класс бетона (<code>SLAB_200_B25</code>, <code>WALL_300_B30</code>, <code>FOUND_600_B30</code>).</li>
+        <li>Отдельным слоем <code>WOPEN_...</code> обведите участки проёмов по оси стен.</li>
+        <li>Проверьте, что плиты и отверстия — замкнутые <code>LWPOLYLINE</code>, а стены/пилоны/проёмы лежат по осям конструкций.</li>
+        <li>Сохраните файл как ASCII DXF с именем <code>F&lt;этаж&gt;_H&lt;высота&gt;.dxf</code>.</li>
+        <li>Повторите для каждого этажа. Нижний файл содержит фундаментную плиту <code>FOUND_...</code>.</li>
+        <li>Упакуйте все DXF-файлы в один ZIP (без пароля; можно вместе с <code>README.txt</code>).</li>
+        <li>В модуле загрузите ZIP (или нажмите «Загрузить пример») и нажмите «Рассчитать».</li>
+      </ol>
+
+      <h2>5. Пример</h2>
+      <p>Архив <code>building-example.zip</code> содержит 12 этажей: два подземных (<code>F-2_H3500.dxf</code>, <code>F-1_H3500.dxf</code>) и десять надземных (<code>F01_H3000.dxf</code> … <code>F10_H3000.dxf</code>). Здание 36×18 м с шагом пилонов 6 м, террасами с 7-го этажа, ЛЛУ с лифтовыми шахтами и лестничной клеткой, балконными плитами по южному фасаду и фундаментной плитой <code>FOUND_600_B30</code> в файле <code>F-2</code>.</p>
+      <p>В примере показаны все типы слоёв: <code>WALL_250_B25</code>, <code>WALL_200_B25</code>, <code>WALL_300_B30</code>, <code>PYLON_400_B30</code>, <code>SLAB_200_B25</code>, <code>SLAB_200_B30</code>, <code>SLAB_150_B25</code>, <code>FOUND_600_B30</code>, <code>WOPEN_0_2100</code>, <code>WOPEN_900_1500</code>, <code>SLAB_OPEN</code>, <code>FOUND_OPEN</code>.</p>
+
+      <h2>6. Частые ошибки</h2>
+      <ul class="checklist">
+        <li>Файл сохранён как DWG или бинарный DXF — нужен только ASCII DXF.</li>
+        <li>Неверное имя файла: должно быть строго <code>F&lt;этаж&gt;_H&lt;высота&gt;.dxf</code>.</li>
+        <li>Контур плиты или отверстия не замкнут (разрыв в полилинии) — такой контур пропускается с предупреждением.</li>
+        <li>Стена нарисована линией <code>LINE</code> вместо <code>LWPOLYLINE</code> — не будет прочитана.</li>
+        <li>Проём нарисован в стороне от стены или не параллельно ей — вырез не применится.</li>
+        <li>Отметка <code>Z</code> отверстия в плите не совпадает с отметкой плиты — отверстие может не вырезаться.</li>
+        <li>Фундаментная плита <code>FOUND_...</code> лежит не в самом нижнем файле — не попадёт в модель.</li>
+        <li>Класс бетона в имени слоя указан не в формате <code>B&lt;число&gt;</code> (например, <code>B25</code>, а не «Б25»).</li>
+      </ul>
+    </main>
+  </body>
+</html>
