@@ -101,7 +101,7 @@ RSY
   9
 $CLAYER
   8
-LOAD_0.5
+LOAD_AR_P_0.5-1.0
   9
 $CELTYPE
   6
@@ -7147,7 +7147,7 @@ AcDbSymbolTableRecord
 100
 AcDbLayerTableRecord
   2
-LOAD_0.5
+LOAD_AR_P_0.5-1.0
  70
      0
  62
@@ -7183,11 +7183,263 @@ AcDbSymbolTableRecord
 100
 AcDbLayerTableRecord
   2
-LOAD_1.5
+LOAD_AR_V_1.5-1.0
  70
      0
  62
      3
+  6
+Continuous
+370
+    -3
+390
+F
+347
+98
+348
+0
+1001
+AcAecLayerStandard
+1000
+
+1000
+
+1001
+AcCmTransparency
+1071
+        0
+  0
+LAYER
+  5
+165B9
+330
+2
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+LOAD_PT_P_1.0-1.0
+ 70
+     0
+ 62
+     6
+  6
+Continuous
+370
+    -3
+390
+F
+347
+98
+348
+0
+1001
+AcAecLayerStandard
+1000
+
+1000
+
+1001
+AcCmTransparency
+1071
+        0
+  0
+LAYER
+  5
+165BA
+330
+2
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+LOAD_PT_D_1.0-1.0
+ 70
+     0
+ 62
+     6
+  6
+Continuous
+370
+    -3
+390
+F
+347
+98
+348
+0
+1001
+AcAecLayerStandard
+1000
+
+1000
+
+1001
+AcCmTransparency
+1071
+        0
+  0
+LAYER
+  5
+165BB
+330
+2
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+LOAD_PT_V_1.0-1.0
+ 70
+     0
+ 62
+     6
+  6
+Continuous
+370
+    -3
+390
+F
+347
+98
+348
+0
+1001
+AcAecLayerStandard
+1000
+
+1000
+
+1001
+AcCmTransparency
+1071
+        0
+  0
+LAYER
+  5
+165BC
+330
+2
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+LOAD_LN_P_1.0-1.0
+ 70
+     0
+ 62
+    30
+  6
+Continuous
+370
+    -3
+390
+F
+347
+98
+348
+0
+1001
+AcAecLayerStandard
+1000
+
+1000
+
+1001
+AcCmTransparency
+1071
+        0
+  0
+LAYER
+  5
+165BD
+330
+2
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+LOAD_LN_D_1.0-1.0
+ 70
+     0
+ 62
+    30
+  6
+Continuous
+370
+    -3
+390
+F
+347
+98
+348
+0
+1001
+AcAecLayerStandard
+1000
+
+1000
+
+1001
+AcCmTransparency
+1071
+        0
+  0
+LAYER
+  5
+165BE
+330
+2
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+LOAD_LN_V_1.0-1.0
+ 70
+     0
+ 62
+    30
+  6
+Continuous
+370
+    -3
+390
+F
+347
+98
+348
+0
+1001
+AcAecLayerStandard
+1000
+
+1000
+
+1001
+AcCmTransparency
+1071
+        0
+  0
+LAYER
+  5
+165BF
+330
+2
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+LOAD_AR_D_1.0-1.0
+ 70
+     0
+ 62
+     5
   6
 Continuous
 370
@@ -9345,7 +9597,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-LOAD_1.5
+LOAD_AR_V_1.5-1.0
 100
 AcDbPolyline
  90
@@ -9383,7 +9635,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-LOAD_0.5
+LOAD_AR_P_0.5-1.0
 100
 AcDbPolyline
  90
