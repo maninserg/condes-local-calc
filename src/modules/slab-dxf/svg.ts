@@ -76,7 +76,9 @@ function renderMapSvg(
   const dPath = (pts: readonly Pt[]): string =>
     `M ${pts.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' L ')} Z`;
 
-  const drawableCells = field.startsWith('as') ? cells.filter((c) => c.inBeam !== true) : cells;
+  const excludeBeam =
+    field.startsWith('as') || field === 'mx' || field === 'my' || field === 'mxy';
+  const drawableCells = excludeBeam ? cells.filter((c) => c.inBeam !== true) : cells;
   const vals = drawableCells.map((c) => valueOf(c));
   const cutoff = options.cutoff;
   let minV = Math.min(...vals);
@@ -193,7 +195,13 @@ function renderMapSvg(
   }
   const beamNote =
     model.beams.length > 0
-      ? `; коричневый пунктир — балки${field.startsWith('as') ? ' (армирование не подбирается)' : ''}`
+      ? `; коричневый пунктир — балки${
+          field.startsWith('as')
+            ? ' (армирование не подбирается)'
+            : field === 'mx' || field === 'my' || field === 'mxy'
+              ? ' (моменты плиты не показаны)'
+              : ''
+        }`
       : '';
   const footprintNote =
     'Красные точки — колонны; оранжевый пунктир — пилоны; зелёный — стена; чёрный контур — плита и проёмы' +

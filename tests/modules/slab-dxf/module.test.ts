@@ -214,6 +214,9 @@ describe('МКЭ: треугольная сетка и элемент Морли
     const slabCells = design.cells.filter((c) => c.inBeam !== true);
     const slabMaxTopX = Math.max(...slabCells.map((c) => c.asTopX));
     expect(design.maxima.asTopX.valueCm2PerM).toBeCloseTo(slabMaxTopX, 6);
+    const slabCellsMoment = s1.cells.filter((c) => c.inBeam !== true);
+    expect(s1.stats.maxMx).toBeCloseTo(Math.max(...slabCellsMoment.map((c) => c.mx)), 6);
+    expect(s1.stats.minMy).toBeCloseTo(Math.min(...slabCellsMoment.map((c) => c.my)), 6);
   });
 });
 

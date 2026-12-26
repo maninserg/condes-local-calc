@@ -608,6 +608,7 @@ function solveTriangleMesh(opts: MeshSolveOptions): FeaSolution {
     const mxy = ((el.Db[8] ?? 0) * (kappa[2] ?? 0)) * KNM_TO_TM;
     const wAvg = ((d[tri[0]] ?? 0) + (d[tri[1]] ?? 0) + (d[tri[2]] ?? 0)) * (1000 / 3);
     const qTfm2 = qAt(cx, cy);
+    const inBeam = inBeamAt ? inBeamAt(cx, cy) : false;
     qByElement.push(qTfm2);
     const xs = [p0[0], p1[0], p2[0]];
     const ys = [p0[1], p1[1], p2[1]];
@@ -628,13 +629,20 @@ function solveTriangleMesh(opts: MeshSolveOptions): FeaSolution {
       my,
       mxy,
       q: qTfm2,
-      inBeam: inBeamAt ? inBeamAt(cx, cy) : false,
+      inBeam,
     });
-    if (mx > maxMx) maxMx = mx;
-    if (mx < minMx) minMx = mx;
-    if (my > maxMy) maxMy = my;
-    if (my < minMy) minMy = my;
+    // моменты плиты в контурах балок не учитываются
+    if (!inBeam) {
+      if (mx > maxMx) maxMx = mx;
+      if (mx < minMx) minMx = mx;
+      if (my > maxMy) maxMy = my;
+      if (my < minMy) minMy = my;
+    }
   }
+  if (!Number.isFinite(maxMx)) maxMx = 0;
+  if (!Number.isFinite(minMx)) minMx = 0;
+  if (!Number.isFinite(maxMy)) maxMy = 0;
+  if (!Number.isFinite(minMy)) minMy = 0;
 
   // реакции по закреплённым w-вершинам
   let reactionSum = 0;
