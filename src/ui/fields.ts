@@ -250,7 +250,7 @@ function buildFileControl(initial: ParamValue): FileControl {
 
   const memo = document.createElement('a');
   memo.className = 'button button--ghost file-field__memo';
-  memo.href = './dxf-memo.html?v=5';
+  memo.href = './dxf-memo.html?v=6';
   memo.target = '_blank';
   memo.rel = 'noopener';
   memo.textContent = 'Памятка по созданию DXF';

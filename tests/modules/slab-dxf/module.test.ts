@@ -106,6 +106,20 @@ describe('парсер DXF и слои нагрузок', () => {
     expect(DXF).not.toContain('\r\nLOAD_1.5\r\n');
   });
 
+  it('в шаблоне нет дублирующихся хендлов DXF', () => {
+    const lines = DXF.split(/\r?\n/);
+    const seen = new Set<string>();
+    let dups = 0;
+    for (let i = 0; i + 1 < lines.length; i += 2) {
+      const code = (lines[i] ?? '').trim();
+      const value = (lines[i + 1] ?? '').trim();
+      if (code !== '5' && code !== '105') continue;
+      if (seen.has(value)) dups += 1;
+      seen.add(value);
+    }
+    expect(dups).toBe(0);
+  });
+
   it('понимает формат LOAD_AR/PT/LN и старые алиасы', () => {
     expect(parseLoadLayer('LOAD_AR_P_0.55-1.1')).toEqual({ category: 'P', qDesign: 0.55, gammaF: 1.1 });
     expect(parseLoadLayer('LOAD_AR_D_0.33-1.1')).toEqual({ category: 'D', qDesign: 0.33, gammaF: 1.1 });
