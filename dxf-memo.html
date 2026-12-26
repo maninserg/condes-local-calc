@@ -74,7 +74,7 @@
     <main>
       <h1>Памятка по созданию DXF для расчёта плиты перекрытия</h1>
       <p class="lead">Формат файла, обязательные слои и правила геометрии для модуля «Плита перекрытия по DXF: МКЭ и подбор арматуры».</p>
-      <p><a class="download-link" href="./slab.dxf?v=3" download="slab.dxf">Скачать пример DXF (slab.dxf)</a></p>
+      <p><a class="download-link" href="./slab.dxf?v=4" download="slab.dxf">Скачать пример DXF (slab.dxf)</a></p>
 
       <h2>1. Общие требования к файлу</h2>
       <ul>
@@ -109,7 +109,7 @@
           <tr><td>Линейная временная нагрузка</td><td><code>LOAD_LN_V_&lt;q&gt;-&lt;γf&gt;</code></td><td>полилинии (<code>LWPOLYLINE</code>) по оси нагрузки, тс/м</td></tr>
         </tbody>
       </table>
-      <p class="lead" style="font-size: 13px; margin-top: 8px;">В шаблоне <code>slab.dxf</code> уже созданы слои-примеры <code>LOAD_AR_P_0.5-1.0</code>, <code>LOAD_AR_D_1.0-1.0</code>, <code>LOAD_AR_V_1.5-1.0</code>, <code>LOAD_PT_P_1.0-1.0</code>, <code>LOAD_PT_D_1.0-1.0</code>, <code>LOAD_PT_V_1.0-1.0</code>, <code>LOAD_LN_P_1.0-1.0</code>, <code>LOAD_LN_D_1.0-1.0</code>, <code>LOAD_LN_V_1.0-1.0</code> — значение в имени слоя можно изменить или создать слой-копию с нужной величиной.</p>
+      <p class="lead" style="font-size: 13px; margin-top: 8px;">В шаблоне <code>slab.dxf</code> уже созданы слои-примеры <code>LOAD_AR_P_0.5-1.0</code>, <code>LOAD_AR_D_1.0-1.0</code>, <code>LOAD_AR_V_1.5-1.0</code>, <code>LOAD_PT_P_1.0-1.0</code>, <code>LOAD_PT_D_1.0-1.0</code>, <code>LOAD_PT_V_1.0-1.0</code>, <code>LOAD_LN_P_1.0-1.0</code>, <code>LOAD_LN_D_1.0-1.0</code>, <code>LOAD_LN_V_1.0-1.0</code> — значение в имени слоя можно изменить или создать слой-копию с нужной величиной. В шаблоне также есть демонстрационные сосредоточенные нагрузки (3 точки <code>POINT</code> на слоях <code>LOAD_PT_P_1.0-1.0</code> и <code>LOAD_PT_P_2.0-1.2</code>) и линейные нагрузки (3 полилинии <code>LWPOLYLINE</code> на слоях <code>LOAD_LN_P_1.0-1.0</code> и <code>LOAD_LN_P_0.8-1.1</code>).</p>
 
       <h2>3. Геометрия</h2>
       <ul>

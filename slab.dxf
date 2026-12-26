@@ -7461,6 +7461,78 @@ AcCmTransparency
 1071
         0
   0
+LAYER
+  5
+16600
+330
+2
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+LOAD_PT_P_2.0-1.2
+ 70
+     0
+ 62
+     6
+  6
+Continuous
+370
+    -3
+390
+F
+347
+98
+348
+0
+1001
+AcAecLayerStandard
+1000
+
+1000
+
+1001
+AcCmTransparency
+1071
+        0
+  0
+LAYER
+  5
+16601
+330
+2
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+LOAD_LN_P_0.8-1.1
+ 70
+     0
+ 62
+    30
+  6
+Continuous
+370
+    -3
+390
+F
+347
+98
+348
+0
+1001
+AcAecLayerStandard
+1000
+
+1000
+
+1001
+AcCmTransparency
+1071
+        0
+  0
 ENDTAB
   0
 TABLE
@@ -9672,6 +9744,142 @@ AcDbPolyline
 1000.000000000002
  20
 8000.0
+  0
+POINT
+  5
+16602
+330
+1F
+100
+AcDbEntity
+  8
+LOAD_PT_P_1.0-1.0
+100
+AcDbPoint
+ 10
+3000
+ 20
+1800
+ 30
+0.0
+  0
+POINT
+  5
+16603
+330
+1F
+100
+AcDbEntity
+  8
+LOAD_PT_P_1.0-1.0
+100
+AcDbPoint
+ 10
+11500
+ 20
+6500
+ 30
+0.0
+  0
+POINT
+  5
+16604
+330
+1F
+100
+AcDbEntity
+  8
+LOAD_PT_P_2.0-1.2
+100
+AcDbPoint
+ 10
+8000
+ 20
+5200
+ 30
+0.0
+  0
+LWPOLYLINE
+  5
+16605
+330
+1F
+100
+AcDbEntity
+  8
+LOAD_LN_P_1.0-1.0
+100
+AcDbPolyline
+ 90
+       2
+ 70
+     0
+ 43
+0.0
+ 10
+2000
+ 20
+2000
+ 10
+6500
+ 20
+2000
+  0
+LWPOLYLINE
+  5
+16606
+330
+1F
+100
+AcDbEntity
+  8
+LOAD_LN_P_1.0-1.0
+100
+AcDbPolyline
+ 90
+       2
+ 70
+     0
+ 43
+0.0
+ 10
+10500
+ 20
+1800
+ 10
+10500
+ 20
+3300
+  0
+LWPOLYLINE
+  5
+16607
+330
+1F
+100
+AcDbEntity
+  8
+LOAD_LN_P_0.8-1.1
+100
+AcDbPolyline
+ 90
+       3
+ 70
+     0
+ 43
+0.0
+ 10
+10500
+ 20
+5800
+ 10
+13000
+ 20
+5800
+ 10
+13000
+ 20
+4500
   0
 ENDSEC
   0
