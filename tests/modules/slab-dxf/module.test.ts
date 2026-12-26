@@ -374,18 +374,8 @@ describe('грузовые площади и сила N на вертикаль�
     expect(wall?.qLinearTPerM).toBeCloseTo(3.21, 2);
   });
 
-  it('чекбокс «Сила N на вертикальные конструкции» строит карту', () => {
-    expect(slabDxf.extraChecks?.[0]?.id).toBe('supportForces');
-    expect(slabDxf.extraChecks?.[0]?.label).toBe('Сила N на вертикальные конструкции');
-    const v = values();
-    calc(v);
-    const out = slabDxf.extraCheck?.(v, 'supportForces');
-    expect(out?.figures).toHaveLength(1);
-    const svg = out?.figures?.[0]?.svg ?? '';
-    expect(svg).toContain('Грузовые площади и сила N');
-    expect(svg).toContain('N = 4,19 тс');
-    expect(svg).toContain('q = 3,21 тс/м');
-    expect(svg).toContain('Итого по колоннам');
-    expect(() => slabDxf.extraCheck?.(v, 'other')).toThrow(/Неизвестный/);
+  it('в расчёте плит больше нет чекбокса силы N', () => {
+    expect(slabDxf.extraChecks).toBeUndefined();
+    expect(slabDxf.extraCheck).toBeUndefined();
   });
 });

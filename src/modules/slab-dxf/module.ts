@@ -12,7 +12,6 @@ import { BAR_SIZES } from '../../core/rebar-sortament';
 import type {
   CalcModule,
   CalcResult,
-  ExtraCheckResult,
   ExtraValues,
   ParamDef,
   ParamValues,
@@ -33,8 +32,7 @@ import {
   renderRebarComposite,
   renderRebarCutoffMap,
 } from './svg';
-import { calculateTributary } from './tributary';
-import { renderTributaryMap } from './tributary-svg';
+
 
 function num(values: ParamValues, id: string): number {
   const raw = values[id];
@@ -270,8 +268,6 @@ export const slabDxf: CalcModule = {
     },
     { id: 'meshStep', label: 'Максимальный размер КЭ', unit: 'мм', kind: 'number', default: 500, min: 100, max: 2000, step: 50, hint: 'Нерегулярная треугольная сетка Делоне; шаг меньше — точнее, но дольше расчёт' },
   ],
-
-  extraChecks: [{ id: 'supportForces', label: 'Сила N на вертикальные конструкции' }],
 
   /** Блок дополнительного армирования: четыре плана с выбором диаметра и шага. */
   extra: {
@@ -537,23 +533,5 @@ export const slabDxf: CalcModule = {
         ),
       };
     });
-  },
-
-  /** Строит карту грузовых площадей и сил N на вертикальные конструкции. */
-  extraCheck(values: ParamValues, checkId: string): ExtraCheckResult {
-    if (checkId !== 'supportForces') {
-      throw new Error(`Неизвестный дополнительный результат: ${checkId}.`);
-    }
-    const data = cachedAnalysis(values);
-    const tributary = calculateTributary(data.model);
-    return {
-      figures: [
-        {
-          title: 'Грузовые площади и сила N на вертикальные конструкции',
-          placement: 'after',
-          svg: renderTributaryMap(data.model, tributary),
-        },
-      ],
-    };
   },
 };

@@ -46,12 +46,25 @@ function zoneColor(zone: TributaryZone, indexInKind: number): string {
   return `#${hex(r)}${hex(g)}${hex(b)}`;
 }
 
+export interface TributaryMapOptions {
+  readonly title?: string;
+  readonly subtitle?: string;
+  readonly loadHeader?: string;
+  readonly footer1?: string;
+  readonly footer2?: string;
+}
+
 /**
  * Строит SVG: карту грузовых площадей с подписями S и N и таблицу по опорам.
  * @param model исходная модель плиты
  * @param result результат расчёта грузовых площадей
+ * @param options заголовки и примечания
  */
-export function renderTributaryMap(model: ParsedSlabDxf, result: TributaryResult): string {
+export function renderTributaryMap(
+  model: ParsedSlabDxf,
+  result: TributaryResult,
+  options: TributaryMapOptions = {},
+): string {
   const slabPts = model.slab.pts;
   let minX = Infinity;
   let maxX = -Infinity;
@@ -92,10 +105,13 @@ export function renderTributaryMap(model: ParsedSlabDxf, result: TributaryResult
   parts.push('</defs>');
   parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`);
   parts.push(
-    `<text x="${planX}" y="40" font-family="${FONT}" font-size="26" font-weight="700" fill="#142a40">Грузовые площади и сила N на вертикальные конструкции</text>`,
+    `<text x="${planX}" y="40" font-family="${FONT}" font-size="26" font-weight="700" fill="#142a40">${esc(options.title ?? 'Грузовые площади и сила N на вертикальные конструкции')}</text>`,
   );
   parts.push(
-    `<text x="${planX}" y="66" font-family="${FONT}" font-size="13" fill="#64768a">Разбиение плиты по ближайшей опоре (Вороной) · сетка ${result.stepMm}×${result.stepMm} мм · чистая площадь ${fmtNumber(result.totalAreaM2, 2)} м² · нагрузки I ПС</text>`,
+    `<text x="${planX}" y="66" font-family="${FONT}" font-size="13" fill="#64768a">${esc(
+      options.subtitle ??
+        `Разбиение плиты по ближайшей опоре (Вороной) · сетка ${result.stepMm}×${result.stepMm} мм · чистая площадь ${fmtNumber(result.totalAreaM2, 2)} м² · нагрузки I ПС`,
+    )}</text>`,
   );
   parts.push(`<line x1="${planX}" y1="84" x2="${W - 40}" y2="84" stroke="#d8e2ea" stroke-width="1.5"/>`);
 
@@ -192,7 +208,7 @@ export function renderTributaryMap(model: ParsedSlabDxf, result: TributaryResult
   let ly = 168;
   parts.push(`<text x="${lx0}" y="${ly}" font-family="${FONT}" font-size="9.5" font-weight="600" fill="#64768a">ОПОРА</text>`);
   parts.push(`<text x="${areaColX}" y="${ly}" text-anchor="end" font-family="${FONT}" font-size="9.5" font-weight="600" fill="#64768a">ПЛОЩАДЬ</text>`);
-  parts.push(`<text x="${lx1}" y="${ly}" text-anchor="end" font-family="${FONT}" font-size="9.5" font-weight="600" fill="#64768a">НАГРУЗКА I ПС</text>`);
+  parts.push(`<text x="${lx1}" y="${ly}" text-anchor="end" font-family="${FONT}" font-size="9.5" font-weight="600" fill="#64768a">${esc(options.loadHeader ?? 'НАГРУЗКА I ПС')}</text>`);
   ly += 20;
 
   const categories: { kind: TributaryZone['kind']; title: string; totalLabel: string }[] = [
@@ -233,10 +249,10 @@ export function renderTributaryMap(model: ParsedSlabDxf, result: TributaryResult
 
   // примечание
   parts.push(
-    `<text x="${planX}" y="${H - 28}" font-family="${FONT}" font-size="11" fill="#64768a">Грузовая площадь — часть плиты, отнесённая к ближайшей опоре: колонны — по центру тяжести, пилоны и стены — по контуру; проёмы исключены.</text>`,
+    `<text x="${planX}" y="${H - 28}" font-family="${FONT}" font-size="11" fill="#64768a">${esc(options.footer1 ?? 'Грузовая площадь — часть плиты, отнесённая к ближайшей опоре: колонны — по центру тяжести, пилоны и стены — по контуру; проёмы исключены.')}</text>`,
   );
   parts.push(
-    `<text x="${planX}" y="${H - 10}" font-family="${FONT}" font-size="11" fill="#64768a">N — сила I ПС: расчётные площадные нагрузки по зоне + сосредоточенные и линейные нагрузки, отнесённые к ближайшей опоре; для стены q = N / L (длина по осевой).</text>`,
+    `<text x="${planX}" y="${H - 10}" font-family="${FONT}" font-size="11" fill="#64768a">${esc(options.footer2 ?? 'N — сила I ПС: расчётные площадные нагрузки по зоне + сосредоточенные и линейные нагрузки, отнесённые к ближайшей опоре; для стены q = N / L (длина по осевой).')}</text>`,
   );
   parts.push('</svg>');
   return parts.join('');
