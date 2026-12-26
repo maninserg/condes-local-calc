@@ -76,7 +76,8 @@ function renderMapSvg(
   const dPath = (pts: readonly Pt[]): string =>
     `M ${pts.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' L ')} Z`;
 
-  const vals = cells.map((c) => valueOf(c));
+  const drawableCells = field.startsWith('as') ? cells.filter((c) => c.inBeam !== true) : cells;
+  const vals = drawableCells.map((c) => valueOf(c));
   const cutoff = options.cutoff;
   let minV = Math.min(...vals);
   let maxV = Math.max(...vals);
@@ -89,7 +90,9 @@ function renderMapSvg(
   }
   if (maxV <= minV) maxV = minV + 1e-6;
   const drawnCells =
-    cutoff === undefined ? cells : cells.filter((c) => valueOf(c) + 1e-9 >= cutoff);
+    cutoff === undefined
+      ? drawableCells
+      : drawableCells.filter((c) => valueOf(c) + 1e-9 >= cutoff);
   let maxEl = drawnCells[0];
   let minEl = drawnCells[0];
   for (const c of drawnCells) {
@@ -112,7 +115,7 @@ function renderMapSvg(
     )}</text>`,
   );
   parts.push(`<g clip-path="url(#${clipId})">`);
-  for (const c of cells) {
+  for (const c of drawableCells) {
     const v = valueOf(c);
     // Отсечённая шкала: арматура ниже границы на виде не показывается.
     if (cutoff !== undefined && v + 1e-9 < cutoff) continue;
@@ -136,6 +139,11 @@ function renderMapSvg(
   for (const s of model.columns) {
     parts.push(
       `<circle cx="${X(s.centroid[0]).toFixed(1)}" cy="${Y(s.centroid[1]).toFixed(1)}" r="4" fill="#c0392b" stroke="#fff" stroke-width="1"/>`,
+    );
+  }
+  for (const beam of model.beams) {
+    parts.push(
+      `<path d="${dPath(beam.polygon.pts)}" fill="none" stroke="#7a4e1d" stroke-width="1.5" stroke-dasharray="5 3"/>`,
     );
   }
   const fmt = (v: number): string => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
@@ -183,8 +191,13 @@ function renderMapSvg(
       `<text x="${cx.toFixed(1)}" y="${(cy + 22).toFixed(1)}" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#142a40">Требуемая As ≤ ${fmt(cutoff)} ${esc(unit)} — заданная сетка обеспечивает армирование</text>`,
     );
   }
+  const beamNote =
+    model.beams.length > 0
+      ? `; коричневый пунктир — балки${field.startsWith('as') ? ' (армирование не подбирается)' : ''}`
+      : '';
   const footprintNote =
-    'Красные точки — колонны; оранжевый пунктир — пилоны; зелёный — стена; чёрный контур — плита и проёмы';
+    'Красные точки — колонны; оранжевый пунктир — пилоны; зелёный — стена; чёрный контур — плита и проёмы' +
+    beamNote;
   const cutoffNote =
     cutoff !== undefined
       ? ` · шкала отсечена снизу: As ≥ ${fmt(cutoff)} ${unit}, зоны ниже границы не показаны`

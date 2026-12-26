@@ -225,6 +225,10 @@ export function designSlabCells(
   };
 
   const designed: DesignedCell[] = cells.map((c) => {
+    if (c.inBeam === true) {
+      // балка — не плита: армирование плиты в её контуре не подбирается
+      return { ...c, asBottomX: 0, asTopX: 0, asBottomY: 0, asTopY: 0 };
+    }
     const mxKn = c.mx * 9.80665; // тс·м/м → кН·м/м
     const myKn = c.my * 9.80665;
     return {
@@ -238,9 +242,10 @@ export function designSlabCells(
 
   const keys = ['asBottomX', 'asBottomY', 'asTopX', 'asTopY'] as const;
   const maxima = {} as Record<(typeof keys)[number], DesignMax>;
+  const slabDesigned = designed.filter((c) => c.inBeam !== true);
   for (const key of keys) {
-    let best = designed[0];
-    for (const c of designed) {
+    let best = slabDesigned[0];
+    for (const c of slabDesigned) {
       if (best === undefined || c[key] > best[key]) best = c;
     }
     const value = best?.[key] ?? 0;

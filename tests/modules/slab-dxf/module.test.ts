@@ -199,6 +199,21 @@ describe('МКЭ: треугольная сетка и элемент Морли
     expect(s1.stats.nodes).toBeGreaterThan(s0.stats.nodes);
     expect(s1.stats.maxDeflectionMm).toBeLessThan(s0.stats.maxDeflectionMm * 0.98);
     expect(s1.stats.equilibriumErrorPercent).toBeLessThan(0.01);
+    expect(s0.cells.every((c) => c.inBeam !== true)).toBe(true);
+    expect(s1.cells.some((c) => c.inBeam === true)).toBe(true);
+    const design = designSlabCells(
+      s1.cells,
+      { hMm: 200, aBottomMm: 27, aTopMm: 27, rb: 14.5, eb: 30000, ebNdm: 9000, rs: 435, es: 200000 },
+      'limit',
+    );
+    const beamCells = design.cells.filter((c) => c.inBeam === true);
+    expect(beamCells.length).toBeGreaterThan(0);
+    for (const c of beamCells) {
+      expect(c.asBottomX + c.asBottomY + c.asTopX + c.asTopY).toBe(0);
+    }
+    const slabCells = design.cells.filter((c) => c.inBeam !== true);
+    const slabMaxTopX = Math.max(...slabCells.map((c) => c.asTopX));
+    expect(design.maxima.asTopX.valueCm2PerM).toBeCloseTo(slabMaxTopX, 6);
   });
 });
 

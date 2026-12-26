@@ -45,6 +45,8 @@ export interface FeaCell {
   readonly mxy: number;
   /** Нагрузка на элемент, тс/м². */
   readonly q: number;
+  /** Ячейка попадает в контур балки — армирование плиты здесь не подбирается. */
+  readonly inBeam?: boolean;
 }
 
 export interface FeaStats {
@@ -377,6 +379,8 @@ interface MeshSolveOptions {
   readonly loadMode?: 'design' | 'norm';
   /** Толщина плиты в точке (мм): в контуре балки — с учётом высоты балки. */
   readonly thicknessAt?: (xMm: number, yMm: number) => number;
+  /** true — точка находится в контуре балки. */
+  readonly inBeamAt?: (xMm: number, yMm: number) => boolean;
 }
 
 /** Решает плиту на заданной треугольной сетке элементом Морли. */
@@ -394,6 +398,7 @@ function solveTriangleMesh(opts: MeshSolveOptions): FeaSolution {
     lineLoads = [],
     loadMode = 'design',
     thicknessAt,
+    inBeamAt,
   } = opts;
   const propsCache = new Map<number, PlateProps>();
   const propsFor = (hMm: number): PlateProps => {
@@ -623,6 +628,7 @@ function solveTriangleMesh(opts: MeshSolveOptions): FeaSolution {
       my,
       mxy,
       q: qTfm2,
+      inBeam: inBeamAt ? inBeamAt(cx, cy) : false,
     });
     if (mx > maxMx) maxMx = mx;
     if (mx < minMx) minMx = mx;
@@ -713,6 +719,11 @@ export function solveSlabFea(model: ParsedSlabDxf, options: FeaOptions): FeaSolu
           }
           return hMm;
         };
+  const inBeamAt =
+    model.beams.length === 0
+      ? undefined
+      : (xMm: number, yMm: number): boolean =>
+          model.beams.some((beam) => pointInPolygon(xMm, yMm, beam.polygon.pts));
 
   return solveTriangleMesh({
     thicknessMm: options.thicknessMm,
@@ -727,6 +738,7 @@ export function solveSlabFea(model: ParsedSlabDxf, options: FeaOptions): FeaSolu
     lineLoads: model.lineLoads,
     loadMode: options.loadMode ?? 'design',
     thicknessAt,
+    inBeamAt,
   });
 }
 
