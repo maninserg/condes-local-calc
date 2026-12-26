@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { createField, createFields } from '../../src/ui/fields';
 import type { LayerValue, ParamDef } from '../../src/core/types';
 
@@ -189,53 +189,6 @@ describe('производное поле (derived)', () => {
 });
 
 
-function storedZip(files: Record<string, string>): ArrayBuffer {
-  const enc = new TextEncoder();
-  const parts: Uint8Array[] = [];
-  const central: Uint8Array[] = [];
-  let offset = 0;
-  for (const [name, content] of Object.entries(files)) {
-    const nameBytes = enc.encode(name);
-    const data = enc.encode(content);
-    const local = new Uint8Array(30 + nameBytes.length + data.length);
-    const lv = new DataView(local.buffer);
-    lv.setUint32(0, 0x04034b50, true);
-    lv.setUint16(4, 20, true);
-    lv.setUint32(18, data.length, true);
-    lv.setUint32(22, data.length, true);
-    lv.setUint16(26, nameBytes.length, true);
-    local.set(nameBytes, 30);
-    local.set(data, 30 + nameBytes.length);
-    parts.push(local);
-    const cd = new Uint8Array(46 + nameBytes.length);
-    const cv = new DataView(cd.buffer);
-    cv.setUint32(0, 0x02014b50, true);
-    cv.setUint16(4, 20, true);
-    cv.setUint32(20, data.length, true);
-    cv.setUint32(24, data.length, true);
-    cv.setUint16(28, nameBytes.length, true);
-    cv.setUint32(42, offset, true);
-    cd.set(nameBytes, 46);
-    central.push(cd);
-    offset += local.length;
-  }
-  const centralSize = central.reduce((sum, part) => sum + part.length, 0);
-  const eocd = new Uint8Array(22);
-  const ev = new DataView(eocd.buffer);
-  ev.setUint32(0, 0x06054b50, true);
-  ev.setUint16(8, central.length, true);
-  ev.setUint16(10, central.length, true);
-  ev.setUint32(12, centralSize, true);
-  ev.setUint32(16, offset, true);
-  const total = new Uint8Array(offset + centralSize + 22);
-  let pos = 0;
-  for (const part of [...parts, ...central, eocd]) {
-    total.set(part, pos);
-    pos += part.length;
-  }
-  return total.buffer;
-}
-
 describe('поле файла', () => {
   const fileParam: ParamDef = {
     id: 'dxf',
@@ -257,7 +210,7 @@ describe('поле файла', () => {
     expect(field.read()).toBe('');
   });
 
-  it('для ZIP показывает свою памятку и загружает пример по кнопке', async () => {
+  it('для ZIP показывает свою памятку и не добавляет кнопку примера', () => {
     const zipParam: ParamDef = {
       id: 'archive',
       label: 'ZIP с DXF',
@@ -265,31 +218,14 @@ describe('поле файла', () => {
       default: '',
       memoHref: './building-memo.html?v=1',
       memoLabel: 'Памятка по созданию DXF',
-      exampleHref: './building-example.zip?v=1',
-      exampleLabel: 'Загрузить пример',
     };
     const field = createField(zipParam);
     const memo = field.element.querySelector<HTMLAnchorElement>('.file-field__memo');
     expect(memo?.getAttribute('href')).toBe('./building-memo.html?v=1');
     expect(memo?.textContent).toBe('Памятка по созданию DXF');
-    const example = field.element.querySelector<HTMLButtonElement>('.file-field__example');
-    expect(example?.textContent).toBe('Загрузить пример');
     expect(field.element.querySelector<HTMLInputElement>('input[type=file]')?.accept).toContain('.zip');
-
-    const zip = storedZip({ 'F01_H3000.dxf': 'DXF-TEST' });
-    const fetchMock = vi.fn(async () => ({ ok: true, arrayBuffer: async () => zip }));
-    vi.stubGlobal('fetch', fetchMock);
-    example?.click();
-    await vi.waitFor(() => expect(field.read()).toContain('F01_H3000.dxf'));
-    expect(fetchMock).toHaveBeenCalledWith('./building-example.zip?v=1');
-    expect(JSON.parse(String(field.read()))).toEqual([{ name: 'F01_H3000.dxf', text: 'DXF-TEST' }]);
-    expect(field.element.querySelector('.file-field__name')?.textContent).toBe(
-      'building-example.zip — DXF: 1',
-    );
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
+    expect(field.element.querySelector('.file-field__example')).toBeNull();
+    expect(field.element.querySelectorAll('button')).toHaveLength(0);
   });
 
   it('хранит содержимое файла и обновляет подпись при setValue', () => {

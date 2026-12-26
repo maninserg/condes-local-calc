@@ -907,21 +907,19 @@ a {
 
 .file-field__row {
   display: flex;
-  flex-wrap: wrap;
   align-items: stretch;
   gap: 8px;
 }
 
 .file-field__input {
-  flex: 1 1 160px;
+  flex: 1 1 auto;
   min-width: 0;
   padding: 7px 9px;
   font-size: 12px;
   font-family: var(--sans);
 }
 
-.file-field__memo,
-.file-field__example {
+.file-field__memo {
   flex: 0 0 auto;
   padding: 7px 10px;
   font-size: 12px;

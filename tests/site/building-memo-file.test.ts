@@ -21,10 +21,10 @@ describe('памятка по DXF для 3D-модели здания', () => {
       'ASCII DXF',
       './building-example.zip?v=1',
       'Скачать пример архива',
-      'Загрузить пример',
     ]) {
       expect(html).toContain(text);
     }
+    expect(html).not.toContain('Загрузить пример');
   });
 
   it('пример-архив лежит в public и содержит 12 этажных DXF', async () => {

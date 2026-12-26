@@ -240,8 +240,6 @@ export const slabDxf: CalcModule = {
       kind: 'file',
       default: '',
       memoHref: './dxf-memo.html?v=11',
-      exampleHref: './slab.dxf?v=9',
-      exampleLabel: 'Загрузить пример',
       hint: 'ASCII DXF с согласованными слоями; расчёт выполняется по кнопке «Рассчитать»',
     },
     { id: 'h', label: 'Толщина плиты h', unit: 'мм', kind: 'number', default: 200, min: 50, max: 1000, step: 10 },

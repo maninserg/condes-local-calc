@@ -60,10 +60,6 @@ export interface ParamDef {
   readonly memoHref?: string;
   /** Подпись ссылки на памятку. */
   readonly memoLabel?: string;
-  /** Ссылка на пример файла для кнопки «Загрузить пример». */
-  readonly exampleHref?: string;
-  /** Подпись кнопки загрузки примера. */
-  readonly exampleLabel?: string;
   /** Пояснение под полем. */
   readonly hint?: string;
   /**
