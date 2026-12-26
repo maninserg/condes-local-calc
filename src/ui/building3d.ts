@@ -60,7 +60,7 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
 
   const stats = document.createElement('div');
   stats.className = 'building-viewer__stats';
-  stats.textContent = `Этажей: ${scene.stats.floors} · стен: ${scene.stats.walls} · пилонов: ${scene.stats.pylons} · плит: ${scene.stats.slabs} · отверстий в стенах: ${scene.stats.openings}`;
+  stats.textContent = `Этажей: ${scene.stats.floors} · стен: ${scene.stats.walls} · пилонов: ${scene.stats.pylons} · плит: ${scene.stats.slabs} · фундаментных плит: ${scene.stats.foundation} · отверстий в стенах: ${scene.stats.openings}`;
   controls.append(stats);
 
   const visibleCategories = new Set<BuildingCategory>(scene.categories.map((c) => c.id));

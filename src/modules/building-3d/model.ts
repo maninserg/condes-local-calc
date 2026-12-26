@@ -5,7 +5,7 @@
 
 import type { FloorPlan, ParsedBuilding, Pt2 } from './parse';
 
-export type BuildingCategory = 'walls' | 'pylons' | 'slabs' | 'openings' | 'slabOpenings';
+export type BuildingCategory = 'walls' | 'pylons' | 'slabs' | 'foundation' | 'openings' | 'slabOpenings';
 
 export interface Vec3 {
   readonly x: number;
@@ -46,6 +46,7 @@ export interface BuildingScene {
     walls: number;
     pylons: number;
     slabs: number;
+    foundation: number;
     openings: number;
   };
   readonly warnings: readonly string[];
@@ -61,6 +62,7 @@ export interface BuildingScene {
 
 export const BUILDING_CATEGORIES: readonly CategoryInfo[] = [
   { id: 'slabs', label: 'Плиты', color: '#59A14F' },
+  { id: 'foundation', label: 'Фундаментная плита', color: '#9C755F' },
   { id: 'slabOpenings', label: 'Отверстия в плитах', color: '#B07AA1' },
   { id: 'walls', label: 'Стены', color: '#4E79A7' },
   { id: 'pylons', label: 'Пилоны', color: '#F28E2B' },
@@ -216,6 +218,7 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
   let prevUpperSlabs: SlabWorld[] = [];
   const floorInfos: FloorInfo[] = [];
   let statsSlabs = 0;
+  let statsFoundation = 0;
   let statsOpenings = 0;
   let statsWalls = 0;
   let statsPylons = 0;
@@ -242,13 +245,13 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
         topZ,
         ptsMm: slab.poly.pts,
         holesMm: holes,
-        category: 'slabs',
-        color: CATEGORY_COLOR.get('slabs')!,
+        category: 'foundation',
+        color: CATEGORY_COLOR.get('foundation')!,
         floor: fp.floor,
       };
       foundationWorld.push(world);
       addSlabFaces(faces, world, fp.floor);
-      statsSlabs += 1;
+      statsFoundation += 1;
     }
 
     // верхние плиты этажа (включая балконные)
@@ -477,6 +480,7 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
       walls: statsWalls,
       pylons: statsPylons,
       slabs: statsSlabs,
+      foundation: statsFoundation,
       openings: statsOpenings,
     },
     warnings,

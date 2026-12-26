@@ -80,7 +80,7 @@ export const building3d: CalcModule = {
       label: `${f.floor < 0 ? `F${f.floor}` : `F${String(f.floor).padStart(2, '0')}`} — ${f.fileName}`,
       value: f.heightMm / 1000,
       unit: 'м',
-      formula: `этаж ${f.floor}; стены: ${f.walls.length}; пилоны: ${f.pylons.length}; плит: ${f.slabs.length + f.foundationSlabs.length}`,
+      formula: `этаж ${f.floor}; стены: ${f.walls.length}; пилоны: ${f.pylons.length}; плит: ${f.slabs.length}; фундаментных плит: ${f.foundationSlabs.length}`,
       digits: 2,
     }));
 
@@ -94,6 +94,7 @@ export const building3d: CalcModule = {
           { label: 'Стен', value: scene.stats.walls, unit: 'шт.', digits: 0 },
           { label: 'Пилонов', value: scene.stats.pylons, unit: 'шт.', digits: 0 },
           { label: 'Плит', value: scene.stats.slabs, unit: 'шт.', digits: 0 },
+          { label: 'Фундаментных плит', value: scene.stats.foundation, unit: 'шт.', digits: 0 },
           { label: 'Проёмов в стенах', value: scene.stats.openings, unit: 'шт.', digits: 0 },
           { label: 'Высота модели', value: scene.bounds.maxZ - scene.bounds.minZ, unit: 'м', digits: 2 },
         ],
@@ -106,7 +107,7 @@ export const building3d: CalcModule = {
       'Переключатели под моделью позволяют скрывать/показывать типы конструкций и отдельные этажи.',
       'Слои: WALL_<t>_<B>, PYLON_<t>_<B>, WOPEN_<низ_от_плиты>_<H>, SLAB_<t>_<B>[_Z±], FOUND_<t>_<B>, SLAB_OPEN, FOUND_OPEN.',
       'Высота в имени файла — от верха нижней плиты до верха верхней плиты этого файла; фундаментная плита лежит в самом нижнем файле.',
-      'Типы конструкций: Плиты (включая фундаментную и балконные), Отверстия в плитах, Стены, Пилоны, Отверстия в стенах. Стены и пилоны автоматически подтягиваются к плитам.',
+      'Типы конструкций: Плиты (включая балконные), Фундаментная плита, Отверстия в плитах, Стены, Пилоны, Отверстия в стенах. Стены и пилоны автоматически подтягиваются к плитам.',
     ];
     if (scene.warnings.length > 0) notes.push(`Замечания: ${scene.warnings.slice(0, 5).join('; ')}`);
 
