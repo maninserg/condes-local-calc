@@ -177,15 +177,21 @@ describe('МКЭ: треугольная сетка и элемент Морли
     const entStart = DXF.indexOf('  2\r\nENTITIES\r\n');
     const end = DXF.indexOf('\r\n  0\r\nENDSEC\r\n', entStart);
     const withBeam = DXF.slice(0, end + 2) + entity + DXF.slice(end + 2);
-    const m0 = parseSlabDxf(DXF).model;
-    const m1 = parseSlabDxf(withBeam).model;
-    expect(m0).toBeDefined();
-    expect(m1).toBeDefined();
-    if (!m0 || !m1) return;
-    expect(m1.beams).toHaveLength(1);
-    expect(m1.beams[0]?.heightMm).toBe(500);
-    expect(m1.beams[0]?.polygon.centroid[0]).toBeCloseTo(10650, 0);
-    expect(m1.warnings).toHaveLength(0);
+    const mBase = parseSlabDxf(DXF).model;
+    const mWithBeam = parseSlabDxf(withBeam).model;
+    expect(mBase).toBeDefined();
+    expect(mWithBeam).toBeDefined();
+    if (!mBase || !mWithBeam) return;
+    expect(mBase.beams).toHaveLength(3);
+    expect(mWithBeam.beams).toHaveLength(mBase.beams.length + 1);
+    const addedBeam = mWithBeam.beams.find(
+      (b) => Math.abs(b.polygon.centroid[0] - 10650) < 1 && Math.abs(b.polygon.centroid[1] - 3500) < 1,
+    );
+    expect(addedBeam).toBeDefined();
+    expect(addedBeam?.heightMm).toBe(500);
+    expect(mWithBeam.warnings).toHaveLength(0);
+    const m0 = { ...mBase, beams: [] };
+    const m1 = { ...mBase, beams: addedBeam ? [addedBeam] : [] };
     const opts = {
       thicknessMm: 200,
       eMpa: 6000,
@@ -229,8 +235,8 @@ describe('полный расчёт тестовой плиты', () => {
     expect(rowNumber('Чистая площадь плиты', v)).toBeCloseTo(108.14, 1);
     expect(rowNumber('Колонн', v)).toBe(6);
     expect(rowNumber('Пилонов', v)).toBe(8);
-    expect(rowNumber('Узлов сетки', v)).toBe(1628);
-    expect(rowNumber('Конечных элементов', v)).toBe(3073);
+    expect(rowNumber('Узлов сетки', v)).toBe(1700);
+    expect(rowNumber('Конечных элементов', v)).toBe(3187);
     expect(rowNumber('Максимальный размер КЭ (факт)', v)).toBeLessThanOrEqual(500);
     expect(rowNumber('Погрешность равновесия', v)).toBeLessThan(0.01);
     expect(rowNumber('Сумма реакций', v)).toBeCloseTo(rowNumber('Суммарная нагрузка', v), 1);
@@ -253,7 +259,7 @@ describe('полный расчёт тестовой плиты', () => {
     expect(rowNumber('As снизу по X', v)).toBeCloseTo(1.55, 2);
     expect(rowNumber('As снизу по Y', v)).toBeCloseTo(0.88, 2);
     expect(rowNumber("A's сверху по X", v)).toBeCloseTo(2.83, 2);
-    expect(rowNumber("A's сверху по Y", v)).toBeCloseTo(3.88, 2);
+    expect(rowNumber("A's сверху по Y", v)).toBeCloseTo(3.89, 2);
     expect(String(row("A's сверху по X", v)?.formula)).toContain('реком.');
   });
 
@@ -281,7 +287,7 @@ describe('полный расчёт тестовой плиты', () => {
     const meshFig = result.figures?.[1];
     expect(meshFig?.placement).toBe('top');
     expect(meshFig?.svg).toContain('Сетка конечных элементов');
-    expect(meshFig?.svg).toContain('треугольников: 3073');
+    expect(meshFig?.svg).toContain('треугольников: 3187');
     for (const figure of result.figures?.slice(2) ?? []) {
       expect(figure.svg).toContain('<svg');
       expect(figure.placement).toBe('after');

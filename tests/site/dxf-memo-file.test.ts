@@ -29,7 +29,7 @@ describe('страница памятки по DXF', () => {
     expect(html).not.toContain('Пилоны 1–3 м');
     expect(html).toContain('γf');
     expect(html).toContain('ASCII DXF');
-    expect(html).toContain('./slab.dxf?v=8');
+    expect(html).toContain('./slab.dxf?v=9');
     expect(html).toContain('Скачать пример DXF');
   });
 });
