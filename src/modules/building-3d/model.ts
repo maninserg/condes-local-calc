@@ -140,11 +140,11 @@ function shade(color: string, factor: number): string {
 
 export { faceNormalBrightness, shade };
 
-function addBox(
+/** Вертикальная пластинка (стена/пилон) по срединной линии, без толщины. */
+function addPlate(
   faces: SceneFace[],
-  a: Vec3,
-  b: Vec3,
-  thicknessM: number,
+  aMm: Pt2,
+  bMm: Pt2,
   z0: number,
   z1: number,
   color: string,
@@ -153,100 +153,49 @@ function addBox(
   alpha?: number,
 ): void {
   if (!(z1 - z0 > 1e-5)) return;
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const len = Math.hypot(dx, dy);
-  if (len < 1e-6) return;
-  const nx = (-dy / len) * (thicknessM / 2);
-  const ny = (dx / len) * (thicknessM / 2);
-  const p0: Vec3 = { x: a.x - nx, y: a.y - ny, z: z0 };
-  const p1: Vec3 = { x: b.x - nx, y: b.y - ny, z: z0 };
-  const p2: Vec3 = { x: b.x + nx, y: b.y + ny, z: z0 };
-  const p3: Vec3 = { x: a.x + nx, y: a.y + ny, z: z0 };
-  const q0: Vec3 = { ...p0, z: z1 };
-  const q1: Vec3 = { ...p1, z: z1 };
-  const q2: Vec3 = { ...p2, z: z1 };
-  const q3: Vec3 = { ...p3, z: z1 };
-  const add = (pts: Vec3[]): void => {
-    faces.push({ pts, color, category, floor, ...(alpha !== undefined ? { alpha } : {}) });
-  };
-  add([p0, p1, p2, p3]);
-  add([q0, q1, q2, q3]);
-  add([p0, p1, q1, q0]);
-  add([p1, p2, q2, q1]);
-  add([p2, p3, q3, q2]);
-  add([p3, p0, q0, q3]);
+  const lenMm = Math.hypot(bMm.x - aMm.x, bMm.y - aMm.y);
+  if (lenMm < 1e-3) return;
+  faces.push({
+    pts: [
+      { x: mm(aMm.x), y: mm(aMm.y), z: z0 },
+      { x: mm(bMm.x), y: mm(bMm.y), z: z0 },
+      { x: mm(bMm.x), y: mm(bMm.y), z: z1 },
+      { x: mm(aMm.x), y: mm(aMm.y), z: z1 },
+    ],
+    color,
+    category,
+    floor,
+    ...(alpha !== undefined ? { alpha } : {}),
+  });
 }
 
 interface SlabWorld {
   readonly topZ: number;
-  readonly bottomZ: number;
   readonly ptsMm: readonly Pt2[];
   readonly holesMm: readonly (readonly Pt2[])[];
   readonly category: BuildingCategory;
-  readonly thicknessM: number;
   readonly color: string;
   readonly floor: number;
 }
 
+/** Горизонтальная пластина плиты (без толщины) с отверстиями. */
 function addSlabFaces(faces: SceneFace[], slab: SlabWorld, floor: number): void {
   const toRing = (pts: readonly Pt2[], z: number): Vec3[] =>
     pts.map((p) => ({ x: mm(p.x), y: mm(p.y), z }));
-  const outerTop = toRing(slab.ptsMm, slab.topZ);
-  const outerBottom = toRing(slab.ptsMm, slab.bottomZ);
-  const holesTop = slab.holesMm.map((h) => toRing(h, slab.topZ));
-  const holesBottom = slab.holesMm.map((h) => toRing(h, slab.bottomZ));
   faces.push({
-    pts: outerTop,
-    holes: holesTop,
+    pts: toRing(slab.ptsMm, slab.topZ),
+    holes: slab.holesMm.map((h) => toRing(h, slab.topZ)),
     color: slab.color,
     category: slab.category,
     floor,
   });
-  faces.push({
-    pts: outerBottom,
-    holes: holesBottom,
-    color: slab.color,
-    category: slab.category,
-    floor,
-  });
-  const rings: { ring: readonly Pt2[]; holes: boolean }[] = [
-    { ring: slab.ptsMm, holes: false },
-    ...slab.holesMm.map((h) => ({ ring: h, holes: true })),
-  ];
-  for (const { ring, holes } of rings) {
-    for (let i = 0; i < ring.length; i += 1) {
-      const a = ring[i]!;
-      const b = ring[(i + 1) % ring.length]!;
-      faces.push({
-        pts: [
-          { x: mm(a.x), y: mm(a.y), z: slab.bottomZ },
-          { x: mm(b.x), y: mm(b.y), z: slab.bottomZ },
-          { x: mm(b.x), y: mm(b.y), z: slab.topZ },
-          { x: mm(a.x), y: mm(a.y), z: slab.topZ },
-        ],
-        color: holes ? shade(slab.color, 0.82) : slab.color,
-        category: slab.category,
-        floor,
-      });
-    }
-  }
   // полупрозрачные маркеры отверстий (отдельная категория в переключателе)
   for (const hole of slab.holesMm) {
     const cat: BuildingCategory =
       slab.category === 'foundation' ? 'foundationOpenings' : 'slabOpenings';
-    const color = CATEGORY_COLOR.get(cat) ?? '#a9bccd';
-    // простая заливка контура отверстия в верхней и нижней плоскостях
     faces.push({
       pts: toRing(hole, slab.topZ),
-      color,
-      alpha: 0.18,
-      category: cat,
-      floor,
-    });
-    faces.push({
-      pts: toRing(hole, slab.bottomZ),
-      color,
+      color: CATEGORY_COLOR.get(cat) ?? '#a9bccd',
       alpha: 0.18,
       category: cat,
       floor,
@@ -316,11 +265,9 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
         .map((op) => op.poly.pts);
       const world: SlabWorld = {
         topZ,
-        bottomZ: topZ - mm(slab.thicknessMm),
         ptsMm: slab.poly.pts,
         holesMm: holes,
         category: 'foundation',
-        thicknessM: mm(slab.thicknessMm),
         color: CATEGORY_COLOR.get('foundation')!,
         floor: fp.floor,
       };
@@ -354,11 +301,9 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
         .map((op) => op.poly.pts);
       const world: SlabWorld = {
         topZ,
-        bottomZ: topZ - mm(slab.thicknessMm),
         ptsMm: slab.poly.pts,
         holesMm: holes,
         category,
-        thicknessM: mm(slab.thicknessMm),
         color: CATEGORY_COLOR.get(category)!,
         floor: fp.floor,
       };
@@ -381,8 +326,7 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
       let best: number | null = null;
       for (const slab of upperWorld) {
         if (pointInPoly(xMm, yMm, slab.ptsMm)) {
-          const bottom = slab.topZ - slab.thicknessM;
-          if (best === null || bottom < best) best = bottom;
+          if (best === null || slab.topZ < best) best = slab.topZ;
         }
       }
       return best ?? datumTop;
@@ -412,6 +356,10 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
         if (L < 1e-6) continue;
         const ux = dx / L;
         const uy = dy / L;
+        const wallPointAt = (s: number): Pt2 => ({
+          x: aMm.x + (bMm.x - aMm.x) * (s / L),
+          y: aMm.y + (bMm.y - aMm.y) * (s / L),
+        });
         interface Cut {
           s0: number;
           s1: number;
@@ -438,11 +386,10 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
           cuts.push({ s0, s1, z0, z1, seg });
           if (!markerAdded.has(seg.key)) {
             markerAdded.add(seg.key);
-            addBox(
+            addPlate(
               faces,
-              { x: a.x + ux * s0, y: a.y + uy * s0, z: 0 },
-              { x: a.x + ux * s1, y: a.y + uy * s1, z: 0 },
-              mm(wall.thicknessMm),
+              wallPointAt(s0),
+              wallPointAt(s1),
               z0,
               z1,
               CATEGORY_COLOR.get(seg.category)!,
@@ -477,11 +424,10 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
           if (zCur < zTop - 0.005) pieces.push({ z0: zCur, z1: zTop });
           for (const piece of pieces) {
             if (piece.z1 <= piece.z0 + 0.005) continue;
-            addBox(
+            addPlate(
               faces,
-              { x: a.x + ux * s0, y: a.y + uy * s0, z: 0 },
-              { x: a.x + ux * s1, y: a.y + uy * s1, z: 0 },
-              mm(wall.thicknessMm),
+              wallPointAt(s0),
+              wallPointAt(s1),
               piece.z0,
               piece.z1,
               CATEGORY_COLOR.get('walls')!,
@@ -504,11 +450,10 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
         const mid = { x: (aMm.x + bMm.x) / 2, y: (aMm.y + bMm.y) / 2 };
         const zBot = bottomAt(mid.x, mid.y);
         const zTop = topAt(mid.x, mid.y);
-        addBox(
+        addPlate(
           faces,
-          { x: mm(aMm.x), y: mm(aMm.y), z: 0 },
-          { x: mm(bMm.x), y: mm(bMm.y), z: 0 },
-          mm(pylon.thicknessMm),
+          aMm,
+          bMm,
           zBot,
           zTop,
           CATEGORY_COLOR.get('pylons')!,

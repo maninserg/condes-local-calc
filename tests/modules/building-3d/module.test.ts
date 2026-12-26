@@ -71,7 +71,7 @@ describe('3D-модель здания по поэтажным DXF', () => {
     expect(scene.floors.map((f) => f.label)).toEqual(['F-1', 'F01']);
     expect(scene.floors[1]?.baseZ).toBeCloseTo(3.5, 3);
     expect(scene.floors[1]?.topZ).toBeCloseTo(6.5, 3);
-    expect(scene.bounds.minZ).toBeCloseTo(-0.6, 3);
+    expect(scene.bounds.minZ).toBeCloseTo(0, 3);
     expect(scene.bounds.maxZ).toBeCloseTo(6.5, 3);
     expect(scene.bounds.minY).toBeCloseTo(-1.5, 3);
     const hasBalcony = scene.faces.some((f) => f.category === 'balconies');
