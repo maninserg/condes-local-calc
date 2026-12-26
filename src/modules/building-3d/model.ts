@@ -5,15 +5,7 @@
 
 import type { FloorPlan, ParsedBuilding, Pt2 } from './parse';
 
-export type BuildingCategory =
-  | 'walls'
-  | 'pylons'
-  | 'slabs'
-  | 'foundation'
-  | 'balconies'
-  | 'openings'
-  | 'slabOpenings'
-  | 'foundationOpenings';
+export type BuildingCategory = 'walls' | 'pylons' | 'slabs' | 'openings' | 'slabOpenings';
 
 export interface Vec3 {
   readonly x: number;
@@ -54,7 +46,6 @@ export interface BuildingScene {
     walls: number;
     pylons: number;
     slabs: number;
-    foundation: number;
     openings: number;
   };
   readonly warnings: readonly string[];
@@ -69,14 +60,11 @@ export interface BuildingScene {
 }
 
 export const BUILDING_CATEGORIES: readonly CategoryInfo[] = [
-  { id: 'walls', label: 'Стены', color: '#9fb4c7' },
-  { id: 'pylons', label: 'Пилоны', color: '#5f7d99' },
-  { id: 'slabs', label: 'Плиты перекрытий', color: '#d7dee6' },
-  { id: 'foundation', label: 'Фундаментная плита', color: '#7d8c9b' },
-  { id: 'balconies', label: 'Балконные плиты', color: '#c0a98a' },
-  { id: 'openings', label: 'Проёмы в стенах', color: '#12b4d6' },
-  { id: 'slabOpenings', label: 'Отверстия в плитах', color: '#a9bccd' },
-  { id: 'foundationOpenings', label: 'Отверстия в фундаменте', color: '#a9bccd' },
+  { id: 'slabs', label: 'Плиты', color: '#59A14F' },
+  { id: 'slabOpenings', label: 'Отверстия в плитах', color: '#B07AA1' },
+  { id: 'walls', label: 'Стены', color: '#4E79A7' },
+  { id: 'pylons', label: 'Пилоны', color: '#F28E2B' },
+  { id: 'openings', label: 'Отверстия в стенах', color: '#E15759' },
 ];
 
 const CATEGORY_COLOR = new Map<BuildingCategory, string>(
@@ -96,16 +84,6 @@ function pointInPoly(x: number, y: number, pts: readonly Pt2[]): boolean {
     }
   }
   return inside;
-}
-
-function polygonAreaMm2(pts: readonly Pt2[]): number {
-  let s = 0;
-  for (let i = 0; i < pts.length; i += 1) {
-    const a = pts[i]!;
-    const b = pts[(i + 1) % pts.length]!;
-    s += a.x * b.y - b.x * a.y;
-  }
-  return Math.abs(s) / 2;
 }
 
 function faceNormalBrightness(pts: readonly Vec3[]): number {
@@ -186,15 +164,13 @@ function addSlabFaces(faces: SceneFace[], slab: SlabWorld, floor: number): void 
     category: slab.category,
     floor,
   });
-  // полупрозрачные маркеры отверстий (отдельная категория в переключателе)
+  // полупрозрачные маркеры отверстий (тип «Отверстия в плитах»)
   for (const hole of slab.holesMm) {
-    const cat: BuildingCategory =
-      slab.category === 'foundation' ? 'foundationOpenings' : 'slabOpenings';
     faces.push({
       pts: toRing(hole, slab.topZ),
-      color: CATEGORY_COLOR.get(cat) ?? '#a9bccd',
-      alpha: 0.18,
-      category: cat,
+      color: CATEGORY_COLOR.get('slabOpenings') ?? '#B07AA1',
+      alpha: 0.25,
+      category: 'slabOpenings',
       floor,
     });
   }
@@ -240,7 +216,6 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
   let prevUpperSlabs: SlabWorld[] = [];
   const floorInfos: FloorInfo[] = [];
   let statsSlabs = 0;
-  let statsFoundation = 0;
   let statsOpenings = 0;
   let statsWalls = 0;
   let statsPylons = 0;
@@ -267,29 +242,18 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
         topZ,
         ptsMm: slab.poly.pts,
         holesMm: holes,
-        category: 'foundation',
-        color: CATEGORY_COLOR.get('foundation')!,
+        category: 'slabs',
+        color: CATEGORY_COLOR.get('slabs')!,
         floor: fp.floor,
       };
       foundationWorld.push(world);
       addSlabFaces(faces, world, fp.floor);
-      statsFoundation += 1;
+      statsSlabs += 1;
     }
 
-    // верхние плиты этажа: самая большая по площади — основная, остальные — балконы
+    // верхние плиты этажа (включая балконные)
     const upperWorld: SlabWorld[] = [];
-    let mainSlab = fp.slabs[0];
-    let mainArea = -1;
     for (const slab of fp.slabs) {
-      const area = polygonAreaMm2(slab.poly.pts);
-      if (area > mainArea) {
-        mainArea = area;
-        mainSlab = slab;
-      }
-    }
-    for (const slab of fp.slabs) {
-      const isMain = slab === mainSlab;
-      const category: BuildingCategory = isMain ? 'slabs' : 'balconies';
       const topZ = datumTop + mm(slab.zOffsetMm);
       const holes = fp.slabOpenings
         .filter(
@@ -303,8 +267,8 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
         topZ,
         ptsMm: slab.poly.pts,
         holesMm: holes,
-        category,
-        color: CATEGORY_COLOR.get(category)!,
+        category: 'slabs',
+        color: CATEGORY_COLOR.get('slabs')!,
         floor: fp.floor,
       };
       upperWorld.push(world);
@@ -513,7 +477,6 @@ export function buildBuildingScene(parsed: ParsedBuilding): BuildingScene {
       walls: statsWalls,
       pylons: statsPylons,
       slabs: statsSlabs,
-      foundation: statsFoundation,
       openings: statsOpenings,
     },
     warnings,

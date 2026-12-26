@@ -39,12 +39,12 @@ export const building3d: CalcModule = {
   sectionId: 'sm',
   title: '3D-модель здания по поэтажным DXF',
   subtitle:
-    'Сборка пространственной модели из этажных DXF в ZIP-архиве: стены, пилоны, плиты, фундамент, проёмы; вращение и переключение категорий/этажей',
+    'Сборка пространственной модели из этажных DXF в ZIP-архиве: стены, пилоны, плиты, отверстия; вращение и переключение типов конструкций/этажей',
   standard: 'ASCII DXF (LWPOLYLINE) · ZIP',
   description:
     'Загрузка ZIP-архива с поэтажными DXF (F<этаж>_H<высота>.dxf) и интерактивный 3D-просмотр здания ' +
-    'в браузере: стены, пилоны, плиты перекрытий на разных отметках, фундаментная плита, проёмы ' +
-    'отверстия; автоматическая привязка вертикальных конструкций к плитам, переключение категорий и этажей, вращение мышью.',
+    'в браузере: стены, пилоны, плиты на разных отметках, отверстия; автоматическая привязка ' +
+    'вертикальных конструкций к плитам, переключение типов конструкций и этажей, вращение мышью.',
   manualCompute: true,
 
   params: [
@@ -80,7 +80,7 @@ export const building3d: CalcModule = {
       label: `${f.floor < 0 ? `F${f.floor}` : `F${String(f.floor).padStart(2, '0')}`} — ${f.fileName}`,
       value: f.heightMm / 1000,
       unit: 'м',
-      formula: `этаж ${f.floor}; стены: ${f.walls.length}; пилоны: ${f.pylons.length}; плит: ${f.slabs.length}; фундамент: ${f.foundationSlabs.length}`,
+      formula: `этаж ${f.floor}; стены: ${f.walls.length}; пилоны: ${f.pylons.length}; плит: ${f.slabs.length + f.foundationSlabs.length}`,
       digits: 2,
     }));
 
@@ -93,8 +93,7 @@ export const building3d: CalcModule = {
           { label: 'Надземных этажей', value: above, unit: 'шт.', digits: 0 },
           { label: 'Стен', value: scene.stats.walls, unit: 'шт.', digits: 0 },
           { label: 'Пилонов', value: scene.stats.pylons, unit: 'шт.', digits: 0 },
-          { label: 'Плит перекрытий', value: scene.stats.slabs, unit: 'шт.', digits: 0 },
-          { label: 'Фундаментных плит', value: scene.stats.foundation, unit: 'шт.', digits: 0 },
+          { label: 'Плит', value: scene.stats.slabs, unit: 'шт.', digits: 0 },
           { label: 'Проёмов в стенах', value: scene.stats.openings, unit: 'шт.', digits: 0 },
           { label: 'Высота модели', value: scene.bounds.maxZ - scene.bounds.minZ, unit: 'м', digits: 2 },
         ],
@@ -104,10 +103,10 @@ export const building3d: CalcModule = {
 
     const notes = [
       'Управление 3D: тяните мышью — вращение, колесо — масштаб, двойной клик — сброс вида.',
-      'Переключатели справа позволяют скрывать/показывать категории конструкций и отдельные этажи.',
+      'Переключатели под моделью позволяют скрывать/показывать типы конструкций и отдельные этажи.',
       'Слои: WALL_<t>_<B>, PYLON_<t>_<B>, WOPEN_<низ_от_плиты>_<H>, SLAB_<t>_<B>[_Z±], FOUND_<t>_<B>, SLAB_OPEN, FOUND_OPEN.',
       'Высота в имени файла — от верха нижней плиты до верха верхней плиты этого файла; фундаментная плита лежит в самом нижнем файле.',
-      'Стены и пилоны автоматически подтягиваются к плитам; балконные плиты (плиты меньшей площади на этаже) выделены в отдельную категорию.',
+      'Типы конструкций: Плиты (включая фундаментную и балконные), Отверстия в плитах, Стены, Пилоны, Отверстия в стенах. Стены и пилоны автоматически подтягиваются к плитам.',
     ];
     if (scene.warnings.length > 0) notes.push(`Замечания: ${scene.warnings.slice(0, 5).join('; ')}`);
 

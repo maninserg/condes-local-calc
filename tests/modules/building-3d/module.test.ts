@@ -61,8 +61,7 @@ describe('3D-модель здания по поэтажным DXF', () => {
     expect(parsed.floors[0]?.slabs).toHaveLength(1);
     const scene = buildBuildingScene(parsed);
     expect(scene.stats.floors).toBe(2);
-    expect(scene.stats.foundation).toBe(1);
-    expect(scene.stats.slabs).toBe(3); // 2 плиты перекрытий + балкон
+    expect(scene.stats.slabs).toBe(4); // 3 плиты перекрытий и балкон + фундаментная
     expect(scene.stats.walls).toBe(4);
     expect(scene.stats.pylons).toBe(2);
     expect(scene.stats.openings).toBe(3);
@@ -73,11 +72,10 @@ describe('3D-модель здания по поэтажным DXF', () => {
     expect(scene.bounds.minZ).toBeCloseTo(0, 3);
     expect(scene.bounds.maxZ).toBeCloseTo(6.5, 3);
     expect(scene.bounds.minY).toBeCloseTo(-1.5, 3);
-    const hasBalcony = scene.faces.some((f) => f.category === 'balconies');
-    expect(hasBalcony).toBe(true);
-    expect(scene.faces.some((f) => f.category === 'foundation')).toBe(true);
+    expect(scene.categories.map((c) => c.id)).toEqual(['slabs', 'slabOpenings', 'walls', 'pylons', 'openings']);
+    expect(scene.faces.some((f) => f.category === 'slabs')).toBe(true);
+    expect(scene.faces.some((f) => f.category === 'slabOpenings')).toBe(true);
     expect(scene.faces.some((f) => f.category === 'openings')).toBe(true);
-    expect(scene.categories.some((c) => (c.id as string) === 'windows')).toBe(false);
   });
 
   it('модуль выводит модель и этажи, принимает JSON распакованных файлов', () => {
@@ -85,7 +83,7 @@ describe('3D-модель здания по поэтажным DXF', () => {
     expect(res.ok).toBe(true);
     const rows = res.groups.flatMap((g) => g.rows);
     expect(rows.find((r) => r.label === 'Этажей всего')?.value).toBe(2);
-    expect(rows.find((r) => r.label === 'Фундаментных плит')?.value).toBe(1);
+    expect(rows.find((r) => r.label === 'Плит')?.value).toBe(4);
     expect(rows.some((r) => String(r.label).includes('F01_H3000.dxf'))).toBe(true);
     expect(res.notes.join(' ')).toContain('вращение');
     expect(building3d.compute({ archive: '' }).ok).toBe(false);

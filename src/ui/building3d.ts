@@ -1,7 +1,7 @@
 /**
  * Интерактивный 3D-просмотр здания на Canvas 2D:
  * орбитальное вращение мышью, масштаб колесом,
- * переключатели категорий и этажей.
+ * переключатели типов конструкций и этажей.
  */
 
 import type { BuildingCategory, BuildingScene, SceneFace, Vec3 } from '../modules/building-3d/model';
@@ -60,7 +60,7 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
 
   const stats = document.createElement('div');
   stats.className = 'building-viewer__stats';
-  stats.textContent = `Этажей: ${scene.stats.floors} · стен: ${scene.stats.walls} · пилонов: ${scene.stats.pylons} · плит: ${scene.stats.slabs} · фундамент: ${scene.stats.foundation}`;
+  stats.textContent = `Этажей: ${scene.stats.floors} · стен: ${scene.stats.walls} · пилонов: ${scene.stats.pylons} · плит: ${scene.stats.slabs} · отверстий в стенах: ${scene.stats.openings}`;
   controls.append(stats);
 
   const visibleCategories = new Set<BuildingCategory>(scene.categories.map((c) => c.id));
@@ -230,7 +230,7 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
   }
   const sections = document.createElement('div');
   sections.className = 'building-viewer__controls-grid';
-  sections.append(makeSection('Категории', catList), makeSection('Этажи', floorList));
+  sections.append(makeSection('Типы конструкций', catList), makeSection('Этажи', floorList));
   controls.append(sections);
 
   const buttons = document.createElement('div');
