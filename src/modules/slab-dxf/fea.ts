@@ -9,7 +9,7 @@
  */
 
 import type { DxfLineLoad, DxfPointLoad, ParsedSlabDxf, Pt } from './dxf';
-import { pointInOrOn } from './dxf';
+import { pointInOrOn, pointInPolygon } from './dxf';
 import { buildSlabMesh } from './mesh';
 
 export const TF_TO_KN = 9.80665;
@@ -134,6 +134,7 @@ interface MorleyElement {
   readonly localDofs: [number, number, number, number, number, number];
   readonly B: number[][];
   readonly Ke: number[][];
+  readonly Db: readonly number[];
   readonly loadShape: number[];
   readonly area: number;
   /** Значения функций формы w в точке (мм); null — точка вне элемента. */
@@ -270,6 +271,7 @@ function buildMorleyElement(
     localDofs: [tri[0], tri[1], tri[2], edgeDofs[0], edgeDofs[1], edgeDofs[2]],
     B,
     Ke,
+    Db,
     loadShape,
     area,
     shapeAt,
@@ -373,6 +375,8 @@ interface MeshSolveOptions {
   readonly pointLoads?: readonly DxfPointLoad[];
   readonly lineLoads?: readonly DxfLineLoad[];
   readonly loadMode?: 'design' | 'norm';
+  /** Толщина плиты в точке (мм): в контуре балки — с учётом высоты балки. */
+  readonly thicknessAt?: (xMm: number, yMm: number) => number;
 }
 
 /** Решает плиту на заданной треугольной сетке элементом Морли. */
@@ -389,8 +393,16 @@ function solveTriangleMesh(opts: MeshSolveOptions): FeaSolution {
     pointLoads = [],
     lineLoads = [],
     loadMode = 'design',
+    thicknessAt,
   } = opts;
-  const props = plateProps(eMpa, thicknessMm, nu);
+  const propsCache = new Map<number, PlateProps>();
+  const propsFor = (hMm: number): PlateProps => {
+    const cached = propsCache.get(hMm);
+    if (cached) return cached;
+    const next = plateProps(eMpa, hMm, nu);
+    propsCache.set(hMm, next);
+    return next;
+  };
   const nNodes = nodesM.length;
   const nodeFixed = new Uint8Array(nNodes);
   let fixedNodes = 0;
@@ -443,13 +455,15 @@ function solveTriangleMesh(opts: MeshSolveOptions): FeaSolution {
   for (let ti = 0; ti < triangles.length; ti += 1) {
     const tri = triangles[ti]!;
     const edges = triEdges[ti]!;
-    const el = buildMorleyElement(nodesM, tri, edges, props.Db);
-    if (!el) continue;
     const p0 = nodesM[tri[0]]!;
     const p1 = nodesM[tri[1]]!;
     const p2 = nodesM[tri[2]]!;
     const cx = ((p0[0] + p1[0] + p2[0]) / 3) * 1000;
     const cy = ((p0[1] + p1[1] + p2[1]) / 3) * 1000;
+    const elThickness = thicknessAt ? thicknessAt(cx, cy) : thicknessMm;
+    const elProps = propsFor(elThickness);
+    const el = buildMorleyElement(nodesM, tri, edges, elProps.Db);
+    if (!el) continue;
     const q = qAt(cx, cy) * TF_TO_KN; // кН/м²
     totalLoadKN += q * el.area;
     el.loadShape.forEach((shapeInt, j) => {
@@ -584,9 +598,9 @@ function solveTriangleMesh(opts: MeshSolveOptions): FeaSolution {
       for (let c = 0; c < 6; c += 1) s += (el.B[r]?.[c] ?? 0) * (dLoc[c] ?? 0);
       kappa[r] = s;
     }
-    const mx = ((props.Db[0] ?? 0) * (kappa[0] ?? 0) + (props.Db[1] ?? 0) * (kappa[1] ?? 0)) * KNM_TO_TM;
-    const my = ((props.Db[3] ?? 0) * (kappa[0] ?? 0) + (props.Db[4] ?? 0) * (kappa[1] ?? 0)) * KNM_TO_TM;
-    const mxy = ((props.Db[8] ?? 0) * (kappa[2] ?? 0)) * KNM_TO_TM;
+    const mx = ((el.Db[0] ?? 0) * (kappa[0] ?? 0) + (el.Db[1] ?? 0) * (kappa[1] ?? 0)) * KNM_TO_TM;
+    const my = ((el.Db[3] ?? 0) * (kappa[0] ?? 0) + (el.Db[4] ?? 0) * (kappa[1] ?? 0)) * KNM_TO_TM;
+    const mxy = ((el.Db[8] ?? 0) * (kappa[2] ?? 0)) * KNM_TO_TM;
     const wAvg = ((d[tri[0]] ?? 0) + (d[tri[1]] ?? 0) + (d[tri[2]] ?? 0)) * (1000 / 3);
     const qTfm2 = qAt(cx, cy);
     qByElement.push(qTfm2);
@@ -687,6 +701,19 @@ export function solveSlabFea(model: ParsedSlabDxf, options: FeaOptions): FeaSolu
     return false;
   };
 
+  const thicknessAt =
+    model.beams.length === 0
+      ? undefined
+      : (xMm: number, yMm: number): number => {
+          let hMm = options.thicknessMm;
+          for (const beam of model.beams) {
+            if (beam.heightMm > hMm && pointInPolygon(xMm, yMm, beam.polygon.pts)) {
+              hMm = beam.heightMm;
+            }
+          }
+          return hMm;
+        };
+
   return solveTriangleMesh({
     thicknessMm: options.thicknessMm,
     eMpa: options.eMpa,
@@ -699,6 +726,7 @@ export function solveSlabFea(model: ParsedSlabDxf, options: FeaOptions): FeaSolu
     pointLoads: model.pointLoads,
     lineLoads: model.lineLoads,
     loadMode: options.loadMode ?? 'design',
+    thicknessAt,
   });
 }
 

@@ -9,8 +9,14 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { designSlabCells, providedRebarAreaCm2, recommendMesh } from '../../../src/modules/slab-dxf/design';
-import { parseLineLoadLayer, parseLoadLayer, parsePointLoadLayer, parseSlabDxf } from '../../../src/modules/slab-dxf/dxf';
-import { plateFeSelfTest } from '../../../src/modules/slab-dxf/fea';
+import {
+  parseBeamLayer,
+  parseLineLoadLayer,
+  parseLoadLayer,
+  parsePointLoadLayer,
+  parseSlabDxf,
+} from '../../../src/modules/slab-dxf/dxf';
+import { plateFeSelfTest, solveSlabFea } from '../../../src/modules/slab-dxf/fea';
 import { slabDxf } from '../../../src/modules/slab-dxf/module';
 import { calculateTributary } from '../../../src/modules/slab-dxf/tributary';
 import type { FeaCell } from '../../../src/modules/slab-dxf/fea';
@@ -97,6 +103,7 @@ describe('парсер DXF и слои нагрузок', () => {
       'LOAD_LN_V_1.0-1.0',
       'LOAD_PT_P_2.0-1.2',
       'LOAD_LN_P_0.8-1.1',
+      'BEAM_500',
     ]) {
       expect(DXF).toContain(layer);
     }
@@ -136,6 +143,10 @@ describe('парсер DXF и слои нагрузок', () => {
     expect(parsePointLoadLayer('LOAD_LN_P_1.0-1.0')).toBeNull();
     expect(parseLineLoadLayer('LOAD_LN_D_0.4-1.0')).toEqual({ category: 'D', qDesign: 0.4, gammaF: 1 });
     expect(parseLineLoadLayer('LOAD_PT_P_1.0-1.0')).toBeNull();
+    expect(parseBeamLayer('BEAM_500')).toBe(500);
+    expect(parseBeamLayer('BEAM_400.5')).toBe(400.5);
+    expect(parseBeamLayer('SUP_BEAM')).toBeNull();
+    expect(parseBeamLayer('BEAM_0')).toBeNull();
   });
 
   it('нормативное значение восстанавливается делением на γf', () => {
@@ -159,6 +170,35 @@ describe('МКЭ: треугольная сетка и элемент Морли
     const st = plateFeSelfTest();
     expect(st.elements).toBe(288);
     expect(Math.abs(st.ratio - 1)).toBeLessThan(0.05);
+  });
+
+  it('балка BEAM_500 — замкнутый контур, повышающий жёсткость плиты', () => {
+    const entity = ['  0','LWPOLYLINE','  5','1660F','330','1F','100','AcDbEntity','  8','BEAM_500','100','AcDbPolyline',' 90','        5',' 70','        1',' 43','0.0',' 10','10500.0',' 20','1000.0',' 10','10800.0',' 20','1000.0',' 10','10800.0',' 20','6000.0',' 10','10500.0',' 20','6000.0',' 10','10500.0',' 20','1000.0'].join('\r\n') + '\r\n';
+    const entStart = DXF.indexOf('  2\r\nENTITIES\r\n');
+    const end = DXF.indexOf('\r\n  0\r\nENDSEC\r\n', entStart);
+    const withBeam = DXF.slice(0, end + 2) + entity + DXF.slice(end + 2);
+    const m0 = parseSlabDxf(DXF).model;
+    const m1 = parseSlabDxf(withBeam).model;
+    expect(m0).toBeDefined();
+    expect(m1).toBeDefined();
+    if (!m0 || !m1) return;
+    expect(m1.beams).toHaveLength(1);
+    expect(m1.beams[0]?.heightMm).toBe(500);
+    expect(m1.beams[0]?.polygon.centroid[0]).toBeCloseTo(10650, 0);
+    expect(m1.warnings).toHaveLength(0);
+    const opts = {
+      thicknessMm: 200,
+      eMpa: 6000,
+      nu: 0.2,
+      meshStepMm: 500,
+      qAt: () => 1,
+      loadMode: 'design' as const,
+    };
+    const s0 = solveSlabFea(m0, opts);
+    const s1 = solveSlabFea(m1, opts);
+    expect(s1.stats.nodes).toBeGreaterThan(s0.stats.nodes);
+    expect(s1.stats.maxDeflectionMm).toBeLessThan(s0.stats.maxDeflectionMm * 0.98);
+    expect(s1.stats.equilibriumErrorPercent).toBeLessThan(0.01);
   });
 });
 

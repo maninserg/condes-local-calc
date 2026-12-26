@@ -7533,6 +7533,42 @@ AcCmTransparency
 1071
         0
   0
+LAYER
+  5
+1660D
+330
+2
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+BEAM_500
+ 70
+     0
+ 62
+    34
+  6
+Continuous
+370
+    -3
+390
+F
+347
+98
+348
+0
+1001
+AcAecLayerStandard
+1000
+
+1000
+
+1001
+AcCmTransparency
+1071
+        0
+  0
 ENDTAB
   0
 TABLE

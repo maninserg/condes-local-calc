@@ -180,6 +180,12 @@ export function buildSlabMesh(model: ParsedSlabDxf, maxSizeMm: number): MeshResu
   for (const l of model.loads) {
     addPolyBoundary(points, l.polygon.pts.map((p) => [p[0] / 1000, p[1] / 1000] as Pt), maxSize * 0.75);
   }
+  for (const beam of model.beams) {
+    const ptsM = beam.polygon.pts.map((p) => [p[0] / 1000, p[1] / 1000] as Pt);
+    addPolyBoundary(points, ptsM, Math.max(maxSize * 0.5, 0.05));
+    const c: Pt = [beam.polygon.centroid[0] / 1000, beam.polygon.centroid[1] / 1000];
+    if (pointInPolygon(c[0], c[1], ptsM)) points.push(c);
+  }
 
   // фоновая сетка внутренних точек (треугольная решётка)
   let minX = Infinity;

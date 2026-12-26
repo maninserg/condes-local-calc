@@ -2,7 +2,8 @@
  * Расчёт плиты перекрытия по DXF: МКЭ на нерегулярной треугольной сетке (элемент Морли) и подбор арматуры по СП 63.
  *
  * Исходные данные — ASCII DXF со слоями SLAB_CONTOUR, SLAB_OPENING,
- * SUP_COLUMN, SUP_PYLON, SUP_WALL, площадные LOAD_AR_P/D/V_<q>-<γf>,
+ * SUP_COLUMN, SUP_PYLON, SUP_WALL, балки BEAM_<H> (замкнутая полилиния, высота H
+ * от верха перекрытия), площадные LOAD_AR_P/D/V_<q>-<γf>,
  * сосредоточенные LOAD_PT_... (POINT) и линейные LOAD_LN_... (LWPOLYLINE)
  * (см. памятку dxf-memo.html). Расчёт запускается только по кнопке.
  */
@@ -224,7 +225,8 @@ export const slabDxf: CalcModule = {
   standard: 'СП 63.13330.2018, п. 8.1.20–8.1.30; СП 20.13330.2016; ГОСТ 34028-2016',
   description:
     'Расчёт плоской железобетонной плиты перекрытия по DXF: контур и отверстия, колонны/пилоны/стены ' +
-    'с обрезкой по контуру, площадные (LOAD_AR), сосредоточенные (LOAD_PT, POINT) и линейные ' +
+    'с обрезкой по контуру, балки BEAM_<H> как часть плиты с повышенной изгибной жёсткостью, ' +
+    'площадные (LOAD_AR), сосредоточенные (LOAD_PT, POINT) и линейные ' +
     '(LOAD_LN, LWPOLYLINE) нагрузки с расчётным значением и γf; МКЭ плиты ' +
     'на нерегулярной треугольной сетке (элемент Морли) с прогибами (E = 0,2·Eb для плит) и моментами в тс·м/м; подбор арматуры по предельным усилиям или ' +
     'НДМ (Eb = 0,3·Eb) с рекомендуемой сеткой.',
@@ -297,6 +299,7 @@ export const slabDxf: CalcModule = {
     if (!analysis.ok) return failure(analysis.message);
     const { model, design, cells, designSolution, normSolution } = analysis.data;
     const methodRaw = String(values.method ?? 'limit');
+    const hMm = num(values, 'h');
 
     const warnings = [...model.warnings, ...design.warnings];
     const meshAreaErr = Math.abs(designSolution.mesh.areaM2 - model.netAreaM2) / Math.max(1, model.netAreaM2);
@@ -306,6 +309,26 @@ export const slabDxf: CalcModule = {
     if (model.loads.length === 0 && model.pointLoads.length === 0 && model.lineLoads.length === 0) {
       warnings.push('Нагрузки в DXF не заданы — результаты нулевые.');
     }
+    for (const beam of model.beams) {
+      if (beam.heightMm <= hMm) {
+        warnings.push(
+          `Балка на слое ${beam.layer}: высота ${fmtNumber(beam.heightMm, 0)} мм не больше толщины плиты ${fmtNumber(hMm, 0)} мм — жёсткость не увеличена.`,
+        );
+      }
+    }
+    const beamLayers = new Map<string, { heightMm: number; count: number }>();
+    for (const beam of model.beams) {
+      const prev = beamLayers.get(beam.layer);
+      if (prev) prev.count += 1;
+      else beamLayers.set(beam.layer, { heightMm: beam.heightMm, count: 1 });
+    }
+    const beamRows: ResultRow[] = [...beamLayers.entries()].map(([layer, info]) => ({
+      label: `Балка ${layer}`,
+      value: info.count,
+      unit: 'шт.',
+      formula: `высота от верха перекрытия ${fmtNumber(info.heightMm, 0)} мм`,
+      digits: 0,
+    }));
     const maxBottom = Math.max(design.maxima.asBottomX.valueCm2PerM, design.maxima.asBottomY.valueCm2PerM);
     const maxTop = Math.max(design.maxima.asTopX.valueCm2PerM, design.maxima.asTopY.valueCm2PerM);
     const methodLabel = methodRaw === 'ndm' ? 'НДМ (Eb = 0,3·Eb для плит)' : 'Предельные усилия (СП 63)';
@@ -443,6 +466,8 @@ export const slabDxf: CalcModule = {
           { label: 'Колонн', value: model.columns.length, unit: 'шт.', digits: 0 },
           { label: 'Пилонов', value: model.pylons.length, unit: 'шт.', digits: 0 },
           { label: 'Стен', value: model.walls.length, unit: 'шт.', digits: 0 },
+          { label: 'Балок', value: model.beams.length, unit: 'шт.', digits: 0 },
+          ...beamRows,
           { label: 'Габарит плиты', value: `${fmtNumber(model.slab.bbox.maxX - model.slab.bbox.minX, 0)} × ${fmtNumber(model.slab.bbox.maxY - model.slab.bbox.minY, 0)}`, unit: 'мм' },
         ],
       },
@@ -498,7 +523,8 @@ export const slabDxf: CalcModule = {
         { title: 'Требуемая арматура, см²/м', placement: 'after', svg: renderRebarComposite(model, design.cells) },
       ],
       notes: [
-        'Слои DXF: SLAB_CONTOUR — контур плиты; SLAB_OPENING — отверстия; SUP_COLUMN — колонны (точечная опора); SUP_PYLON — пилоны и SUP_WALL — стены (площадные опоры, обрезаются контуром плиты).',
+        'Слои DXF: SLAB_CONTOUR — контур плиты; SLAB_OPENING — отверстия; SUP_COLUMN — колонны (точечная опора); SUP_PYLON — пилоны и SUP_WALL — стены (площадные опоры, обрезаются контуром плиты); BEAM_<H> — балки (замкнутая LWPOLYLINE, высота H от верха перекрытия, мм).',
+        'Балка не является опорой: в её плановом контуре изгибная жёсткость плиты принимается по прямоугольному сечению b×H, где H — высота балки от верха перекрытия (при H ≤ h плиты жёсткость не увеличивается).',
         'Нагрузки: площадные LOAD_AR_P/D/V_<qрасч>-<γf> — тс/м² (замкнутые LWPOLYLINE); сосредоточенные LOAD_PT_P/D/V_<F>-<γf> — тс (POINT); линейные LOAD_LN_P/D/V_<q>-<γf> — тс/м (LWPOLYLINE). Расчётное значение уже включает γf; нормативное — значение/γf; старые имена LOAD_P/D/V и LOAD_<q> — алиасы.',
         'Сосредоточенные и линейные нагрузки раскладываются по функциям формы элемента Морли (линейная — интегрированием по отрезкам шагом 250 мм); точки и линии вне плиты не учитываются.',
         'МКЭ: нерегулярная треугольная сетка Делоне (точки на границах плиты, отверстий, опор и нагрузок) с ограничением максимального размера элемента; тонкая плита Кирхгофа, 3-узловой элемент Морли (w в вершинах и нормальный поворот на серединах сторон). Для плит E = 0,2·Eb (прогибы), Eb = 0,3·Eb (НДМ).',

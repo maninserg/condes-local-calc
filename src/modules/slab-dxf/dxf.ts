@@ -7,6 +7,8 @@
  *  - SUP_COLUMN — колонны (точечная опора по центру тяжести);
  *  - SUP_PYLON — пилоны (площадная опора);
  *  - SUP_WALL — стены (площадная опора);
+ *  - BEAM_<H> — балки: замкнутый контур в плане, H — высота от верха перекрытия, мм;
+ *    балка не опора, а часть плиты с повышенной изгибной жёсткостью;
  *  - LOAD_AR_P/D/V_<qрасч>-<γf> — площадные нагрузки (тс/м², расчётное значение и γf);
  *  - LOAD_PT_P/D/V_<F>-<γf> — сосредоточенные нагрузки (POINT, тс);
  *  - LOAD_LN_P/D/V_<q>-<γf> — линейные нагрузки (LWPOLYLINE, тс/м);
@@ -34,6 +36,14 @@ export interface DxfPolygon {
 export interface DxfSupport extends DxfPolygon {
   readonly insideVertices: number;
   readonly partial: boolean;
+}
+
+/** Балка — замкнутый контур в плане и высота от верха перекрытия. */
+export interface DxfBeam {
+  readonly layer: string;
+  /** Высота балки от верха перекрытия, мм. */
+  readonly heightMm: number;
+  readonly polygon: DxfPolygon;
 }
 
 export interface DxfLoad {
@@ -80,6 +90,7 @@ export interface ParsedSlabDxf {
   readonly columns: readonly DxfSupport[];
   readonly pylons: readonly DxfSupport[];
   readonly walls: readonly DxfSupport[];
+  readonly beams: readonly DxfBeam[];
   readonly loads: readonly DxfLoad[];
   readonly pointLoads: readonly DxfPointLoad[];
   readonly lineLoads: readonly DxfLineLoad[];
@@ -252,6 +263,14 @@ function makePolygon(raw: RawEntity): DxfPolygon | null {
     closed,
     selfIntersects: selfIntersects(pts),
   };
+}
+
+/** Разбор имени слоя балки BEAM_<H> (высота от верха перекрытия, мм). */
+export function parseBeamLayer(layer: string): number | null {
+  const match = /^BEAM_(\d+(?:[.,]\d+)?)$/i.exec(layer);
+  if (!match) return null;
+  const height = Number((match[1] ?? '0').replace(',', '.'));
+  return Number.isFinite(height) && height > 0 ? height : null;
 }
 
 /** Разбор имени слоя площадной нагрузки. */
@@ -449,6 +468,37 @@ export function parseSlabDxf(text: string): { model?: ParsedSlabDxf; error?: str
     }
   }
 
+  const beams: DxfBeam[] = [];
+  for (const [layer, list] of byLayer) {
+    const heightMm = parseBeamLayer(layer);
+    if (heightMm === null) continue;
+    for (const e of list) {
+      if (e.type !== 'LWPOLYLINE' && e.type !== 'POLYLINE') {
+        warnings.push(`Слой ${layer}: балка задаётся замкнутой LWPOLYLINE.`);
+        continue;
+      }
+      if (e.hasBulge) warnings.push(`Слой ${layer}: дуговые сегменты балки заменены прямой.`);
+      const poly = makePolygon(e);
+      if (!poly) {
+        warnings.push(`Слой ${layer}: контур балки пропущен (менее 3 вершин).`);
+        continue;
+      }
+      if (!poly.closed) {
+        warnings.push(`Слой ${layer}: контур балки должен быть замкнут — балка пропущена.`);
+        continue;
+      }
+      if (poly.selfIntersects) {
+        warnings.push(`Слой ${layer}: контур балки самопересекается — балка пропущена.`);
+        continue;
+      }
+      if (!pointInOrOn(poly.centroid[0], poly.centroid[1], slab.pts, 0.5)) {
+        warnings.push(`Слой ${layer}: балка вне плиты — пропущена.`);
+        continue;
+      }
+      beams.push({ layer, heightMm, polygon: poly });
+    }
+  }
+
   const loads: DxfLoad[] = [];
   for (const [layer, list] of byLayer) {
     const info = parseLoadLayer(layer);
@@ -530,6 +580,6 @@ export function parseSlabDxf(text: string): { model?: ParsedSlabDxf; error?: str
   }
 
   return {
-    model: { slab, netAreaM2, openings, columns, pylons, walls, loads, pointLoads, lineLoads, warnings },
+    model: { slab, netAreaM2, openings, columns, pylons, walls, beams, loads, pointLoads, lineLoads, warnings },
   };
 }

@@ -296,6 +296,16 @@ export function renderInputDiagram(model: ParsedSlabDxf): string {
     );
   }
   parts.push('</g>');
+  // балки — часть плиты с повышенной жёсткостью
+  for (const beam of model.beams) {
+    const c = beam.polygon.centroid;
+    parts.push(
+      `<path d="${dPath(beam.polygon.pts)}" fill="rgba(123,79,42,0.20)" stroke="#7a4e1d" stroke-width="1.8" stroke-linejoin="round"/>`,
+    );
+    parts.push(
+      `<text x="${X(c[0]).toFixed(1)}" y="${Y(c[1]).toFixed(1)}" text-anchor="middle" font-family="Helvetica" font-size="10" font-weight="bold" fill="#5d3a12" stroke="#fff" stroke-width="3" paint-order="stroke">${esc(`${beam.layer} · H=${beam.heightMm} мм`)}</text>`,
+    );
+  }
   // отверстия
   for (const o of model.openings) {
     parts.push(`<path d="${dPath(o.pts)}" fill="#fff" stroke="#64768a" stroke-width="1.6"/>`);
@@ -388,6 +398,15 @@ export function renderInputDiagram(model: ParsedSlabDxf): string {
   line(`● колонны: ${model.columns.length}`, '#c0392b', 12);
   line(`▭ пилоны: ${model.pylons.length}`, '#a15c00', 12);
   line(`▭ стены: ${model.walls.length}`, '#2d7c31', 12);
+  if (model.beams.length > 0) {
+    line(`▭ балки: ${model.beams.length}`, '#7a4e1d', 12);
+    const seenBeam = new Set<string>();
+    for (const beam of model.beams) {
+      if (seenBeam.has(beam.layer)) continue;
+      seenBeam.add(beam.layer);
+      line(`  ${beam.layer}: H=${beam.heightMm} мм`, '#7a4e1d', 10.5);
+    }
+  }
   ly += 6;
   line('Нагрузки', '#142a40', 12, true);
   const seen = new Set<string>();
@@ -412,7 +431,7 @@ export function renderInputDiagram(model: ParsedSlabDxf): string {
     line(`━ ${load.layer}: ${load.qDesign.toFixed(2)} тс/м${g}`, '#7b1fa2', 10.5);
   }
   parts.push(
-    `<text x="${padL}" y="${H - 12}" font-family="Helvetica" font-size="10" fill="#64768a">Красные точки — колонны; оранжевый — пилоны; зелёный — стена; пунктир — площадные нагрузки; розовые маркеры — сосредоточенные POINT; фиолетовые линии — линейные LWPOLYLINE</text>`,
+    `<text x="${padL}" y="${H - 12}" font-family="Helvetica" font-size="10" fill="#64768a">Красные точки — колонны; оранжевый — пилоны; зелёный — стена; коричневый — балки; пунктир — площадные нагрузки; розовые маркеры — POINT; фиолетовые линии — LWPOLYLINE</text>`,
   );
   parts.push('</svg>');
   return parts.join('');
@@ -472,6 +491,9 @@ export function renderMeshDiagram(model: ParsedSlabDxf, mesh: FeaMesh): string {
   for (const s of model.pylons) parts.push(`<path d="${dPath(s.pts)}" fill="rgba(230,145,56,0.45)" stroke="#a15c00" stroke-width="1.2"/>`);
   for (const s of model.columns) {
     parts.push(`<circle cx="${X(s.centroid[0]).toFixed(1)}" cy="${Y(s.centroid[1]).toFixed(1)}" r="4.5" fill="#c0392b" stroke="#fff" stroke-width="1"/>`);
+  }
+  for (const b of model.beams) {
+    parts.push(`<path d="${dPath(b.polygon.pts)}" fill="none" stroke="#7a4e1d" stroke-width="1.6" stroke-dasharray="5 3"/>`);
   }
   // легенда
   const lx = W - padR + 24;
