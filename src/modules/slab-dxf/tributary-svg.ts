@@ -22,7 +22,7 @@ function zoneColor(zone: TributaryZone, indexInKind: number): string {
       ? [78, 66, 84, 70, 62, 80]
       : zone.kind === 'pylon'
         ? [82, 70, 86, 73, 66, 79, 75, 85]
-        : [66];
+        : [66, 80, 54, 74, 60, 84];
   const light = lights[indexInKind % lights.length] ?? 70;
   const s = sat / 100;
   const l = light / 100;

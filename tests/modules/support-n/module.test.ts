@@ -44,6 +44,9 @@ describe('сжимающая сила N в зависимости от этаж�
     expect(res5.figures?.[0]?.svg).toContain('5 этажей');
     expect(res5.figures?.[0]?.svg).toContain('N = 20,93 тс');
     expect(res5.figures?.[0]?.svg).toContain('q = 11,00 тс/м');
+    expect(res5.figures?.[0]?.svg).toContain('С2');
+    expect(res5.figures?.[0]?.svg).toContain('С3');
+    expect(res5.figures?.[0]?.svg).toContain('Стены — 3');
 
     const k1 = row('К1 — Колонна', v5);
     expect(k1?.value).toBeCloseTo(20.93, 2);
