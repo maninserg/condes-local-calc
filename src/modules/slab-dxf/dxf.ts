@@ -7,9 +7,10 @@
  *  - SUP_COLUMN — колонны (точечная опора по центру тяжести);
  *  - SUP_PYLON — пилоны (площадная опора);
  *  - SUP_WALL — стены (площадная опора);
- *  - LOAD_P_<qрасч>-<γf>, LOAD_D_<qрасч>-<γf>, LOAD_V_<qрасч>-<γf> — нагрузки
- *    (расчётное значение в тс/м² и коэффициент надёжности γf);
- *    совместимый вариант LOAD_<q> — общая нагрузка с γf = 1.
+ *  - LOAD_AR_P/D/V_<qрасч>-<γf> — площадные нагрузки (тс/м², расчётное значение и γf);
+ *  - LOAD_PT_P/D/V_<F>-<γf>, LOAD_LN_P/D/V_<q>-<γf> — сосредоточенные (точки)
+ *    и линейные (полилинии) нагрузки (в расчёте МКЭ пока не участвуют);
+ *  - совместимые алиасы: LOAD_P/D/V_<qрасч>-<γf> и LOAD_<q> (общая с γf = 1).
  */
 
 export type Pt = [number, number];
@@ -225,7 +226,7 @@ export function parseLoadLayer(layer: string): {
   qDesign: number;
   gammaF: number;
 } | null {
-  const named = /^LOAD_(P|D|V)_(\d+(?:[.,]\d+)?)(?:-(\d+(?:[.,]\d+)?))?$/i.exec(layer);
+  const named = /^LOAD_(?:AR_)?(P|D|V)_(\d+(?:[.,]\d+)?)(?:-(\d+(?:[.,]\d+)?))?$/i.exec(layer);
   if (named) {
     return {
       category: (named[1]?.toUpperCase() ?? 'P') as 'P' | 'D' | 'V',

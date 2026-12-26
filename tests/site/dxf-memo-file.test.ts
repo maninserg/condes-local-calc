@@ -12,9 +12,15 @@ describe('страница памятки по DXF', () => {
       'SUP_COLUMN',
       'SUP_PYLON',
       'SUP_WALL',
-      'LOAD_P_',
-      'LOAD_D_',
-      'LOAD_V_',
+      'LOAD_AR_P_',
+      'LOAD_AR_D_',
+      'LOAD_AR_V_',
+      'LOAD_PT_P_',
+      'LOAD_PT_D_',
+      'LOAD_PT_V_',
+      'LOAD_LN_P_',
+      'LOAD_LN_D_',
+      'LOAD_LN_V_',
     ]) {
       expect(html).toContain(layer);
     }
@@ -22,7 +28,7 @@ describe('страница памятки по DXF', () => {
     expect(html).not.toContain('Пилоны 1–3 м');
     expect(html).toContain('γf');
     expect(html).toContain('ASCII DXF');
-    expect(html).toContain('./slab.dxf?v=2');
+    expect(html).toContain('./slab.dxf?v=3');
     expect(html).toContain('Скачать пример DXF');
   });
 });

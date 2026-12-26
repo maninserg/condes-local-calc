@@ -2,7 +2,7 @@
  * Тесты модуля «Плита перекрытия по DXF: МКЭ и подбор арматуры».
  *
  * Тестовая плита — public/slab.dxf (из My_apps/slab.dxf, два отверстия,
- * 6 колонн, 8 пилонов, стена, нагрузки LOAD_0.5 и LOAD_1.5).
+ * 6 колонн, 8 пилонов, стена, нагрузки LOAD_AR_P_0.5-1.0 и LOAD_AR_V_1.5-1.0).
  */
 
 import { readFileSync } from 'node:fs';
@@ -72,14 +72,39 @@ describe('парсер DXF и слои нагрузок', () => {
     expect(model.walls).toHaveLength(1);
     expect(model.loads).toHaveLength(2);
     expect(model.loads.map((l) => l.qDesign).sort()).toEqual([0.5, 1.5]);
+    expect(model.loads.map((l) => l.layer).sort()).toEqual(['LOAD_AR_P_0.5-1.0', 'LOAD_AR_V_1.5-1.0']);
+    expect(model.loads.map((l) => l.category).sort()).toEqual(['P', 'V']);
     expect(model.warnings).toHaveLength(0);
   });
 
-  it('понимает формат LOAD_P/D/V_<qрасч>-<γf> и старый LOAD_<q>', () => {
+  it('шаблон DXF содержит слои LOAD_AR, LOAD_PT и LOAD_LN', () => {
+    for (const layer of [
+      'LOAD_AR_P_0.5-1.0',
+      'LOAD_AR_D_1.0-1.0',
+      'LOAD_AR_V_1.5-1.0',
+      'LOAD_PT_P_1.0-1.0',
+      'LOAD_PT_D_1.0-1.0',
+      'LOAD_PT_V_1.0-1.0',
+      'LOAD_LN_P_1.0-1.0',
+      'LOAD_LN_D_1.0-1.0',
+      'LOAD_LN_V_1.0-1.0',
+    ]) {
+      expect(DXF).toContain(layer);
+    }
+    expect(DXF).not.toContain('\r\nLOAD_0.5\r\n');
+    expect(DXF).not.toContain('\r\nLOAD_1.5\r\n');
+  });
+
+  it('понимает формат LOAD_AR/PT/LN и старые алиасы', () => {
+    expect(parseLoadLayer('LOAD_AR_P_0.55-1.1')).toEqual({ category: 'P', qDesign: 0.55, gammaF: 1.1 });
+    expect(parseLoadLayer('LOAD_AR_D_0.33-1.1')).toEqual({ category: 'D', qDesign: 0.33, gammaF: 1.1 });
+    expect(parseLoadLayer('LOAD_AR_V_1.95-1.3')).toEqual({ category: 'V', qDesign: 1.95, gammaF: 1.3 });
     expect(parseLoadLayer('LOAD_P_0.55-1.1')).toEqual({ category: 'P', qDesign: 0.55, gammaF: 1.1 });
     expect(parseLoadLayer('LOAD_D_0.33-1.1')).toEqual({ category: 'D', qDesign: 0.33, gammaF: 1.1 });
     expect(parseLoadLayer('LOAD_V_1.95-1.3')).toEqual({ category: 'V', qDesign: 1.95, gammaF: 1.3 });
     expect(parseLoadLayer('LOAD_1.5')).toEqual({ category: 'TOTAL', qDesign: 1.5, gammaF: 1 });
+    expect(parseLoadLayer('LOAD_PT_P_1.0-1.0')).toBeNull();
+    expect(parseLoadLayer('LOAD_LN_V_1.0-1.0')).toBeNull();
     expect(parseLoadLayer('OTHER')).toBeNull();
   });
 
