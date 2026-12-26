@@ -51,6 +51,9 @@ export const supportN: CalcModule = {
       label: 'Файл DXF плиты этажа',
       kind: 'file',
       default: '',
+      memoHref: './dxf-memo.html?v=11',
+      exampleHref: './slab.dxf?v=9',
+      exampleLabel: 'Загрузить пример',
       hint: 'ASCII DXF с контуром, опорами и нагрузками; расчёт выполняется по кнопке «Рассчитать»',
     },
     {
