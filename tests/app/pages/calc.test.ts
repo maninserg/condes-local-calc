@@ -432,6 +432,75 @@ describe('renderCalcPage: блок «Дополнительное армиров
   });
 });
 
+describe('renderCalcPage: чекбокс дополнительного результата', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('расположен под блоком extra, включается после расчёта и добавляет/убирает результат', () => {
+    const extraCheck = vi.fn(() => ({
+      figures: [
+        {
+          title: 'Сила N на вертикальные конструкции',
+          placement: 'after' as const,
+          svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
+        },
+      ],
+    }));
+    const module: CalcModule = {
+      ...sampleModule,
+      id: 'support-check',
+      manualCompute: true,
+      extra: {
+        label: 'Карты доп.армирования',
+        actionLabel: 'Отрисовать',
+        groups: [],
+      },
+      extraChecks: [{ id: 'supportForces', label: 'Сила N на вертикальные конструкции' }],
+      extraCheck,
+    };
+    const page = renderCalcPage({ module });
+    const panel = page.querySelector('.panel--input');
+    const order = [...(panel?.children ?? [])].map((el) => el.className);
+    const extraIdx = order.findIndex((name) => name === 'calc-extra');
+    const checkIdx = order.findIndex((name) => name.includes('calc-extra--check'));
+    const toolbarIdx = order.findIndex((name) => name.includes('toolbar'));
+    expect(checkIdx).toBeGreaterThan(extraIdx);
+    expect(toolbarIdx).toBeGreaterThan(checkIdx);
+
+    const checkbox = page.querySelector<HTMLInputElement>('#extra-check-support-check-supportForces');
+    expect(checkbox).not.toBeNull();
+    expect(checkbox?.disabled).toBe(true);
+
+    page.querySelector<HTMLButtonElement>('.calc-run')?.click();
+    vi.advanceTimersByTime(50);
+    expect(checkbox?.disabled).toBe(false);
+    expect(extraCheck).not.toHaveBeenCalled();
+
+    if (checkbox) {
+      checkbox.checked = true;
+      checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    expect(extraCheck).toHaveBeenCalledTimes(1);
+    expect([...page.querySelectorAll('.results .figure__title')].map((el) => el.textContent)).toContain(
+      'Сила N на вертикальные конструкции',
+    );
+
+    if (checkbox) {
+      checkbox.checked = false;
+      checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    expect([...page.querySelectorAll('.results .figure__title')].map((el) => el.textContent)).not.toContain(
+      'Сила N на вертикальные конструкции',
+    );
+    expect(extraCheck).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('renderCalcPage: рисунок в самом верху панели «Результаты»', () => {
   it('схема размазывания стоит сразу после заголовка «Результаты», выше статуса', () => {
     const page = renderCalcPage({ module: rebarSmear });

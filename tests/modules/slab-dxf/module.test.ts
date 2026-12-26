@@ -12,6 +12,7 @@ import { designSlabCells, providedRebarAreaCm2, recommendMesh } from '../../../s
 import { parseLineLoadLayer, parseLoadLayer, parsePointLoadLayer, parseSlabDxf } from '../../../src/modules/slab-dxf/dxf';
 import { plateFeSelfTest } from '../../../src/modules/slab-dxf/fea';
 import { slabDxf } from '../../../src/modules/slab-dxf/module';
+import { calculateTributary } from '../../../src/modules/slab-dxf/tributary';
 import type { FeaCell } from '../../../src/modules/slab-dxf/fea';
 import type { ParamValues, ResultRow } from '../../../src/core/types';
 
@@ -349,5 +350,42 @@ describe('дополнительное армирование с отсечён�
     expect(() =>
       slabDxf.extraFigures?.(v, { asBottomX: { d: '99', spacing: '200' } }),
     ).toThrow(/Некорректный диаметр/);
+  });
+});
+
+describe('грузовые площади и сила N на вертикальные конструкции', () => {
+  it('делит плиту по ближайшим опорам и считает S и N', () => {
+    const { model } = parseSlabDxf(DXF);
+    expect(model).toBeDefined();
+    if (!model) return;
+    const tr = calculateTributary(model);
+    expect(tr.zones).toHaveLength(15);
+    expect(tr.zones.filter((z) => z.kind === 'column')).toHaveLength(6);
+    expect(tr.zones.filter((z) => z.kind === 'pylon')).toHaveLength(8);
+    expect(tr.zones.filter((z) => z.kind === 'wall')).toHaveLength(1);
+    expect(tr.totalAreaM2).toBeCloseTo(108.14, 2);
+    expect(tr.totalLoadT).toBeCloseTo(84.2, 1);
+    const k1 = tr.zones.find((z) => z.id === 'К1');
+    expect(k1?.areaM2).toBeCloseTo(5.06, 2);
+    expect(k1?.loadT).toBeCloseTo(4.19, 1);
+    const wall = tr.zones.find((z) => z.kind === 'wall');
+    expect(wall?.wallLengthM).toBeCloseTo(4.5, 2);
+    expect(wall?.loadT).toBeCloseTo(14.44, 1);
+    expect(wall?.qLinearTPerM).toBeCloseTo(3.21, 2);
+  });
+
+  it('чекбокс «Сила N на вертикальные конструкции» строит карту', () => {
+    expect(slabDxf.extraChecks?.[0]?.id).toBe('supportForces');
+    expect(slabDxf.extraChecks?.[0]?.label).toBe('Сила N на вертикальные конструкции');
+    const v = values();
+    calc(v);
+    const out = slabDxf.extraCheck?.(v, 'supportForces');
+    expect(out?.figures).toHaveLength(1);
+    const svg = out?.figures?.[0]?.svg ?? '';
+    expect(svg).toContain('Грузовые площади и сила N');
+    expect(svg).toContain('N = 4,19 тс');
+    expect(svg).toContain('q = 3,21 тс/м');
+    expect(svg).toContain('Итого по колоннам');
+    expect(() => slabDxf.extraCheck?.(v, 'other')).toThrow(/Неизвестный/);
   });
 });

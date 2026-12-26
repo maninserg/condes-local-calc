@@ -6,7 +6,15 @@
  */
 
 import { debounce } from '../../core/debounce';
-import type { CalcModule, CalcResult, ExtraValues, ParamValues, ResultFigure } from '../../core/types';
+import type {
+  CalcModule,
+  CalcResult,
+  ExtraCheckDef,
+  ExtraCheckResult,
+  ExtraValues,
+  ParamValues,
+  ResultFigure,
+} from '../../core/types';
 import { issueIndex, validateValues } from '../../core/validate';
 import { createFields, type FieldsControl } from '../../ui/fields';
 import { renderFigure, renderResults } from '../../ui/results';
@@ -173,6 +181,25 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
     extraBlock.append(toggleLabel, body);
   }
 
+  // Чекбоксы дополнительных результатов (расположены под блоком extra).
+  const checkControls: { def: ExtraCheckDef; input: HTMLInputElement; element: HTMLElement }[] = [];
+  for (const def of module.extraChecks ?? []) {
+    const box = document.createElement('div');
+    box.className = 'calc-extra calc-extra--check';
+    const label = document.createElement('label');
+    label.className = 'calc-extra__toggle';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.className = 'calc-extra__checkbox';
+    input.id = `extra-check-${module.id}-${def.id}`;
+    input.disabled = true;
+    const text = document.createElement('span');
+    text.textContent = def.label;
+    label.append(input, text);
+    box.append(label);
+    checkControls.push({ def, input, element: box });
+  }
+
   const toolbar = document.createElement('div');
   toolbar.className = 'toolbar';
 
@@ -191,6 +218,7 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
   toolbar.append(reportLink, hint);
   inputPanel.append(inputTitle, fields.element, runButton);
   if (extraBlock) inputPanel.append(extraBlock);
+  for (const check of checkControls) inputPanel.append(check.element);
   inputPanel.append(toolbar);
 
   const resultsPanel = document.createElement('section');
@@ -218,12 +246,15 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
   let lastResult: CalcResult | null = null;
   let lastValues: ParamValues | null = null;
   let extraFigures: readonly ResultFigure[] = [];
+  const checkResults = new Map<string, ExtraCheckResult>();
 
   const resetExtra = (): void => {
     lastResult = null;
     lastValues = null;
     extraFigures = [];
+    checkResults.clear();
     if (drawButton) drawButton.disabled = true;
+    for (const check of checkControls) check.input.disabled = true;
     if (extraError) {
       extraError.hidden = true;
       extraError.textContent = '';
@@ -232,11 +263,17 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
 
   const renderResultHost = (): void => {
     if (!lastResult) return;
-    const figures =
-      extraFigures.length > 0
-        ? [...(lastResult.figures ?? []), ...extraFigures]
-        : lastResult.figures;
-    host.replaceChildren(renderResults({ ...lastResult, figures }, { skipTop: true }));
+    const figures = [...(lastResult.figures ?? []), ...extraFigures];
+    const groups = [...lastResult.groups];
+    const warnings = [...lastResult.warnings];
+    for (const result of checkResults.values()) {
+      for (const figure of result.figures ?? []) {
+        figures.push({ ...figure, placement: figure.placement ?? 'after' });
+      }
+      if (result.groups) groups.push(...result.groups);
+      if (result.warnings) warnings.push(...result.warnings);
+    }
+    host.replaceChildren(renderResults({ ...lastResult, figures, groups, warnings }, { skipTop: true }));
   };
 
   const setStatus = (text: string, busy: boolean): void => {
@@ -301,7 +338,19 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
         lastResult = result;
         lastValues = values;
         extraFigures = [];
+        checkResults.clear();
         if (drawButton) drawButton.disabled = false;
+        for (const check of checkControls) {
+          check.input.disabled = false;
+          if (check.input.checked && module.extraCheck) {
+            try {
+              const out = module.extraCheck(values, check.def.id);
+              if (out) checkResults.set(check.def.id, out);
+            } catch {
+              check.input.checked = false;
+            }
+          }
+        }
         if (extraError) {
           extraError.hidden = true;
           extraError.textContent = '';
@@ -337,10 +386,44 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
   const setBusy = (busy: boolean): void => {
     runButton.disabled = busy;
     if (drawButton) drawButton.disabled = busy || lastResult === null;
+    for (const check of checkControls) check.input.disabled = busy || lastResult === null;
     reportLink.classList.toggle('button--disabled', busy);
     if (busy) reportLink.setAttribute('aria-disabled', 'true');
     else reportLink.removeAttribute('aria-disabled');
   };
+
+  for (const check of checkControls) {
+    check.input.addEventListener('change', () => {
+      if (!check.input.checked) {
+        checkResults.delete(check.def.id);
+        if (lastResult) renderResultHost();
+        return;
+      }
+      if (!lastResult || !lastValues) {
+        check.input.checked = false;
+        setStatus('Сначала нажмите «Рассчитать»', false);
+        return;
+      }
+      try {
+        const out = module.extraCheck?.(lastValues, check.def.id);
+        if (out) checkResults.set(check.def.id, out);
+        else checkResults.delete(check.def.id);
+        renderResultHost();
+        setStatus(
+          lastResult.warnings.length > 0 ? 'Расчёт выполнен с замечаниями' : 'Расчёт выполнен',
+          false,
+        );
+      } catch (error) {
+        check.input.checked = false;
+        checkResults.delete(check.def.id);
+        renderResultHost();
+        setStatus(
+          `Не удалось построить «${check.def.label}»: ${error instanceof Error ? error.message : String(error)}`,
+          false,
+        );
+      }
+    });
+  }
 
   if (drawButton && extraDef) {
     drawButton.addEventListener('click', () => {

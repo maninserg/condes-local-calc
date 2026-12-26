@@ -1015,6 +1015,11 @@ a {
   margin: 10px 0 0;
 }
 
+.calc-extra--check {
+  margin-top: 8px;
+  padding: 9px 12px;
+}
+
 
 .button:disabled,
 .button--disabled {

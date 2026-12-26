@@ -128,6 +128,19 @@ export interface ExtraBlockDef {
 /** Значения дополнительного блока по идентификаторам групп. */
 export type ExtraValues = Record<string, ParamValues>;
 
+/** Чекбокс дополнительного результата под основным блоком параметров. */
+export interface ExtraCheckDef {
+  readonly id: string;
+  readonly label: string;
+}
+
+/** Результат, который строится по включённому чекбоксу. */
+export interface ExtraCheckResult {
+  readonly figures?: readonly ResultFigure[];
+  readonly groups?: readonly ResultGroup[];
+  readonly warnings?: readonly string[];
+}
+
 /** Результат расчёта, не зависящий от представления. */
 export interface CalcResult {
   /** true — расчёт выполнен и результаты достоверны. */
@@ -176,9 +189,14 @@ export interface CalcModule {
   readonly manualCompute?: boolean;
   /** Дополнительный блок под кнопкой «Рассчитать» (сворачивается чекбоксом). */
   readonly extra?: ExtraBlockDef;
+  /** Чекбоксы дополнительных результатов под блоком extra. */
+  readonly extraChecks?: readonly ExtraCheckDef[];
 
   /** Выполняет расчёт по значениям параметров. */
   compute(values: ParamValues): CalcResult;
+
+  /** Строит результаты по включённому чекбоксу (вызывается из страницы расчёта). */
+  extraCheck?(values: ParamValues, checkId: string): ExtraCheckResult;
 
   /**
    * Строит дополнительные рисунки по значениям основного расчёта и блока `extra`.

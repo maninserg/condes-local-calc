@@ -12,6 +12,7 @@ import { BAR_SIZES } from '../../core/rebar-sortament';
 import type {
   CalcModule,
   CalcResult,
+  ExtraCheckResult,
   ExtraValues,
   ParamDef,
   ParamValues,
@@ -32,6 +33,8 @@ import {
   renderRebarComposite,
   renderRebarCutoffMap,
 } from './svg';
+import { calculateTributary } from './tributary';
+import { renderTributaryMap } from './tributary-svg';
 
 function num(values: ParamValues, id: string): number {
   const raw = values[id];
@@ -205,6 +208,14 @@ function analyse(
   return { ok: true, data };
 }
 
+function cachedAnalysis(values: ParamValues): SlabAnalysis {
+  const cached = analysisCache.get(values);
+  if (cached) return cached;
+  const analysis = analyse(values);
+  if (!analysis.ok) throw new Error(analysis.message);
+  return analysis.data;
+}
+
 /** Описание модуля. */
 export const slabDxf: CalcModule = {
   id: 'slab-dxf',
@@ -259,6 +270,8 @@ export const slabDxf: CalcModule = {
     },
     { id: 'meshStep', label: 'Максимальный размер КЭ', unit: 'мм', kind: 'number', default: 500, min: 100, max: 2000, step: 50, hint: 'Нерегулярная треугольная сетка Делоне; шаг меньше — точнее, но дольше расчёт' },
   ],
+
+  extraChecks: [{ id: 'supportForces', label: 'Сила N на вертикальные конструкции' }],
 
   /** Блок дополнительного армирования: четыре плана с выбором диаметра и шага. */
   extra: {
@@ -507,12 +520,7 @@ export const slabDxf: CalcModule = {
    * граница — обеспеченная площадь выбранной сетки (Ød, шаг s); клетки ниже границы не рисуются.
    */
   extraFigures(values: ParamValues, extra: ExtraValues): readonly ResultFigure[] {
-    let data = analysisCache.get(values);
-    if (!data) {
-      const analysis = analyse(values);
-      if (!analysis.ok) throw new Error(analysis.message);
-      data = analysis.data;
-    }
+    const data = cachedAnalysis(values);
     return EXTRA_PLANS.map((plan) => {
       const { d, spacing, area } = readExtraPlan(extra, plan.id);
       const subtitle = `Задано: Ø${d} шаг ${spacing} мм → ${fmtNumber(area, 2)} см²/м; шкала отсечена снизу — зоны с требуемой As ниже границы не показаны`;
@@ -529,5 +537,23 @@ export const slabDxf: CalcModule = {
         ),
       };
     });
+  },
+
+  /** Строит карту грузовых площадей и сил N на вертикальные конструкции. */
+  extraCheck(values: ParamValues, checkId: string): ExtraCheckResult {
+    if (checkId !== 'supportForces') {
+      throw new Error(`Неизвестный дополнительный результат: ${checkId}.`);
+    }
+    const data = cachedAnalysis(values);
+    const tributary = calculateTributary(data.model);
+    return {
+      figures: [
+        {
+          title: 'Грузовые площади и сила N на вертикальные конструкции',
+          placement: 'after',
+          svg: renderTributaryMap(data.model, tributary),
+        },
+      ],
+    };
   },
 };
