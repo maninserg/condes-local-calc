@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { designSlabCells, providedRebarAreaCm2, recommendMesh } from '../../../src/modules/slab-dxf/design';
-import { parseLoadLayer, parseSlabDxf } from '../../../src/modules/slab-dxf/dxf';
+import { parseLineLoadLayer, parseLoadLayer, parsePointLoadLayer, parseSlabDxf } from '../../../src/modules/slab-dxf/dxf';
 import { plateFeSelfTest } from '../../../src/modules/slab-dxf/fea';
 import { slabDxf } from '../../../src/modules/slab-dxf/module';
 import type { FeaCell } from '../../../src/modules/slab-dxf/fea';
@@ -74,6 +74,12 @@ describe('парсер DXF и слои нагрузок', () => {
     expect(model.loads.map((l) => l.qDesign).sort()).toEqual([0.5, 1.5]);
     expect(model.loads.map((l) => l.layer).sort()).toEqual(['LOAD_AR_P_0.5-1.0', 'LOAD_AR_V_1.5-1.0']);
     expect(model.loads.map((l) => l.category).sort()).toEqual(['P', 'V']);
+    expect(model.pointLoads).toHaveLength(3);
+    expect(model.lineLoads).toHaveLength(3);
+    expect(model.pointLoads.map((l) => l.fDesign).sort()).toEqual([1, 1, 2]);
+    expect(model.lineLoads.map((l) => l.qDesign).sort()).toEqual([0.8, 1, 1]);
+    expect(model.pointLoads.find((l) => l.layer === 'LOAD_PT_P_2.0-1.2')?.fNorm).toBeCloseTo(2 / 1.2, 6);
+    expect(model.lineLoads.find((l) => l.layer === 'LOAD_LN_P_0.8-1.1')?.qNorm).toBeCloseTo(0.8 / 1.1, 6);
     expect(model.warnings).toHaveLength(0);
   });
 
@@ -110,6 +116,11 @@ describe('парсер DXF и слои нагрузок', () => {
     expect(parseLoadLayer('LOAD_PT_P_1.0-1.0')).toBeNull();
     expect(parseLoadLayer('LOAD_LN_V_1.0-1.0')).toBeNull();
     expect(parseLoadLayer('OTHER')).toBeNull();
+    expect(parsePointLoadLayer('LOAD_PT_P_2.0-1.2')).toEqual({ category: 'P', fDesign: 2, gammaF: 1.2 });
+    expect(parsePointLoadLayer('LOAD_PT_V_3.5')).toEqual({ category: 'V', fDesign: 3.5, gammaF: 1 });
+    expect(parsePointLoadLayer('LOAD_LN_P_1.0-1.0')).toBeNull();
+    expect(parseLineLoadLayer('LOAD_LN_D_0.4-1.0')).toEqual({ category: 'D', qDesign: 0.4, gammaF: 1 });
+    expect(parseLineLoadLayer('LOAD_PT_P_1.0-1.0')).toBeNull();
   });
 
   it('нормативное значение восстанавливается делением на γf', () => {
@@ -117,6 +128,8 @@ describe('парсер DXF и слои нагрузок', () => {
     expect(model).toBeDefined();
     if (!model) return;
     expect(model.loads.every((l) => Math.abs(l.qNorm - l.qDesign / l.gammaF) < 1e-12)).toBe(true);
+    expect(model.pointLoads.every((l) => Math.abs(l.fNorm - l.fDesign / l.gammaF) < 1e-12)).toBe(true);
+    expect(model.lineLoads.every((l) => Math.abs(l.qNorm - l.qDesign / l.gammaF) < 1e-12)).toBe(true);
   });
 
   it('без DXF выдаёт ошибку', () => {
@@ -150,25 +163,38 @@ describe('полный расчёт тестовой плиты', () => {
     expect(rowNumber('Сумма реакций', v)).toBeCloseTo(rowNumber('Суммарная нагрузка', v), 1);
   });
 
-  it('прогибы считаются при E = 0,2·Eb (максимум ≈ 2,05 мм)', () => {
-    expect(rowNumber('Максимальный прогиб w', v)).toBeCloseTo(2.05, 1);
-    expect(rowNumber('Минимальный прогиб', v)).toBeCloseTo(-0.4, 1);
+  it('прогибы считаются при E = 0,2·Eb (максимум ≈ 2,23 мм)', () => {
+    expect(rowNumber('Максимальный прогиб w', v)).toBeCloseTo(2.23, 1);
+    expect(rowNumber('Минимальный прогиб', v)).toBeCloseTo(-0.45, 1);
   });
 
   it('моменты выводятся в тс·м/м с ожидаемыми экстремумами', () => {
     expect(row('Mx max', v)?.unit).toBe('тс·м/м');
-    expect(rowNumber('Mx max', v)).toBeCloseTo(0.937, 2);
-    expect(rowNumber('Mx min', v)).toBeCloseTo(-1.912, 2);
-    expect(rowNumber('My max', v)).toBeCloseTo(0.598, 2);
-    expect(rowNumber('My min', v)).toBeCloseTo(-2.399, 2);
+    expect(rowNumber('Mx max', v)).toBeCloseTo(1.17, 2);
+    expect(rowNumber('Mx min', v)).toBeCloseTo(-2.12, 2);
+    expect(rowNumber('My max', v)).toBeCloseTo(0.67, 2);
+    expect(rowNumber('My min', v)).toBeCloseTo(-2.88, 2);
   });
 
   it('подбор по предельным усилиям даёт ожидаемые площади и рекомендации', () => {
-    expect(rowNumber('As снизу по X', v)).toBeCloseTo(1.235, 2);
-    expect(rowNumber('As снизу по Y', v)).toBeCloseTo(0.784, 2);
-    expect(rowNumber("A's сверху по X", v)).toBeCloseTo(2.547, 2);
-    expect(rowNumber("A's сверху по Y", v)).toBeCloseTo(3.216, 2);
+    expect(rowNumber('As снизу по X', v)).toBeCloseTo(1.55, 2);
+    expect(rowNumber('As снизу по Y', v)).toBeCloseTo(0.88, 2);
+    expect(rowNumber("A's сверху по X", v)).toBeCloseTo(2.84, 2);
+    expect(rowNumber("A's сверху по Y", v)).toBeCloseTo(3.88, 2);
     expect(String(row("A's сверху по X", v)?.formula)).toContain('реком.');
+  });
+
+  it('в схеме и таблице выводятся сосредоточенные и линейные нагрузки', () => {
+    const text = result.figures?.[0]?.svg ?? '';
+    expect(text).toContain('POINT');
+    expect(text).toContain('тс');
+    expect(text).toContain('тс/м');
+    expect(text).toContain('LOAD_PT_P_1.0-1.0');
+    expect(text).toContain('LOAD_LN_P_0.8-1.1');
+    expect(rows(v).find((r) => r.label === 'LOAD_PT_P_2.0-1.2')?.unit).toBe('тс');
+    expect(rows(v).find((r) => r.label === 'LOAD_LN_P_1.0-1.0')?.unit).toBe('тс/м');
+    expect(rowNumber('Точечных нагрузок', v)).toBe(3);
+    expect(rowNumber('Линейных нагрузок', v)).toBe(3);
   });
 
   it('строит схему исходных данных и сетку КЭ вверху, затем четыре SVG-карты результатов', () => {
@@ -195,8 +221,8 @@ describe('полный расчёт тестовой плиты', () => {
     const vNdm = values({ method: 'ndm' });
     const r = calc(vNdm);
     expect(r.ok).toBe(true);
-    expect(rowNumber("A's сверху по X", vNdm)).toBeCloseTo(2.56, 1);
-    expect(rowNumber("A's сверху по Y", vNdm)).toBeCloseTo(3.23, 1);
+    expect(rowNumber("A's сверху по X", vNdm)).toBeCloseTo(2.85, 1);
+    expect(rowNumber("A's сверху по Y", vNdm)).toBeCloseTo(3.90, 1);
   });
 
 });

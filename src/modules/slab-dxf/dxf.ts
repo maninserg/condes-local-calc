@@ -8,8 +8,8 @@
  *  - SUP_PYLON — пилоны (площадная опора);
  *  - SUP_WALL — стены (площадная опора);
  *  - LOAD_AR_P/D/V_<qрасч>-<γf> — площадные нагрузки (тс/м², расчётное значение и γf);
- *  - LOAD_PT_P/D/V_<F>-<γf>, LOAD_LN_P/D/V_<q>-<γf> — сосредоточенные (точки)
- *    и линейные (полилинии) нагрузки (в расчёте МКЭ пока не участвуют);
+ *  - LOAD_PT_P/D/V_<F>-<γf> — сосредоточенные нагрузки (POINT, тс);
+ *  - LOAD_LN_P/D/V_<q>-<γf> — линейные нагрузки (LWPOLYLINE, тс/м);
  *  - совместимые алиасы: LOAD_P/D/V_<qрасч>-<γf> и LOAD_<q> (общая с γf = 1).
  */
 
@@ -48,6 +48,31 @@ export interface DxfLoad {
   readonly polygon: DxfPolygon;
 }
 
+/** Сосредоточенная нагрузка (POINT), тс. */
+export interface DxfPointLoad {
+  readonly layer: string;
+  readonly category: 'P' | 'D' | 'V';
+  /** Расчётная сила, тс. */
+  readonly fDesign: number;
+  readonly gammaF: number;
+  /** Нормативная сила f/γf, тс. */
+  readonly fNorm: number;
+  readonly point: Pt;
+}
+
+/** Линейная нагрузка (LWPOLYLINE), тс/м. */
+export interface DxfLineLoad {
+  readonly layer: string;
+  readonly category: 'P' | 'D' | 'V';
+  /** Расчётная интенсивность, тс/м. */
+  readonly qDesign: number;
+  readonly gammaF: number;
+  /** Нормативная интенсивность q/γf, тс/м. */
+  readonly qNorm: number;
+  readonly pts: readonly Pt[];
+  readonly closed: boolean;
+}
+
 export interface ParsedSlabDxf {
   readonly slab: DxfPolygon;
   readonly netAreaM2: number;
@@ -56,6 +81,8 @@ export interface ParsedSlabDxf {
   readonly pylons: readonly DxfSupport[];
   readonly walls: readonly DxfSupport[];
   readonly loads: readonly DxfLoad[];
+  readonly pointLoads: readonly DxfPointLoad[];
+  readonly lineLoads: readonly DxfLineLoad[];
   readonly warnings: readonly string[];
 }
 
@@ -185,10 +212,17 @@ function cleanPolygon(raw: readonly [number, number | null][], flags: number): {
   pts: Pt[];
   closed: boolean;
 } {
+  return cleanPolyline(raw, flags);
+}
+
+function cleanPolyline(raw: readonly [number, number | null][], flags: number): {
+  pts: Pt[];
+  closed: boolean;
+} {
   const pts: Pt[] = [];
   for (const p of raw) if (Number.isFinite(p[0]) && p[1] !== null && Number.isFinite(p[1])) pts.push([p[0], p[1]]);
   let closed = (flags & 1) === 1;
-  if (!closed && pts.length > 2) {
+  if (!closed && pts.length > 1) {
     const a = pts[0];
     const b = pts[pts.length - 1];
     if (a && b && dist(a, b) <= CLOSE_TOL) closed = true;
@@ -220,7 +254,7 @@ function makePolygon(raw: RawEntity): DxfPolygon | null {
   };
 }
 
-/** Разбор имени слоя нагрузки. */
+/** Разбор имени слоя площадной нагрузки. */
 export function parseLoadLayer(layer: string): {
   category: 'P' | 'D' | 'V' | 'TOTAL';
   qDesign: number;
@@ -243,6 +277,43 @@ export function parseLoadLayer(layer: string): {
     };
   }
   return null;
+}
+
+function parseTypedLayer(layer: string, token: 'PT' | 'LN'): {
+  category: 'P' | 'D' | 'V';
+  value: number;
+  gammaF: number;
+} | null {
+  const match = new RegExp(
+    `^LOAD_${token}_(P|D|V)_(\\d+(?:[.,]\\d+)?)(?:-(\\d+(?:[.,]\\d+)?))?$`,
+    'i',
+  ).exec(layer);
+  if (!match) return null;
+  return {
+    category: (match[1]?.toUpperCase() ?? 'P') as 'P' | 'D' | 'V',
+    value: Number((match[2] ?? '0').replace(',', '.')),
+    gammaF: match[3] ? Number(match[3].replace(',', '.')) : 1,
+  };
+}
+
+/** Разбор имени слоя сосредоточенной нагрузки (LOAD_PT_...). */
+export function parsePointLoadLayer(layer: string): {
+  category: 'P' | 'D' | 'V';
+  fDesign: number;
+  gammaF: number;
+} | null {
+  const parsed = parseTypedLayer(layer, 'PT');
+  return parsed ? { category: parsed.category, fDesign: parsed.value, gammaF: parsed.gammaF } : null;
+}
+
+/** Разбор имени слоя линейной нагрузки (LOAD_LN_...). */
+export function parseLineLoadLayer(layer: string): {
+  category: 'P' | 'D' | 'V';
+  qDesign: number;
+  gammaF: number;
+} | null {
+  const parsed = parseTypedLayer(layer, 'LN');
+  return parsed ? { category: parsed.category, qDesign: parsed.value, gammaF: parsed.gammaF } : null;
 }
 
 interface ParseOutcome {
@@ -399,9 +470,66 @@ export function parseSlabDxf(text: string): { model?: ParsedSlabDxf; error?: str
       });
     }
   }
-  if (loads.length === 0) warnings.push('Нагрузки не заданы: расчёт выполняется без внешней нагрузки.');
+  if (loads.length === 0 && entities.every((e) => !parsePointLoadLayer(e.layer) && !parseLineLoadLayer(e.layer))) {
+    warnings.push('Нагрузки не заданы: расчёт выполняется без внешней нагрузки.');
+  }
+
+  const pointLoads: DxfPointLoad[] = [];
+  const lineLoads: DxfLineLoad[] = [];
+  for (const e of entities) {
+    const pointInfo = parsePointLoadLayer(e.layer);
+    if (pointInfo) {
+      if (e.type !== 'POINT') {
+        warnings.push(`Слой ${e.layer}: сосредоточенная нагрузка задаётся сущностью POINT.`);
+        continue;
+      }
+      const rawPt = e.pts.find((p) => Number.isFinite(p[0]) && p[1] !== null && Number.isFinite(p[1]));
+      if (!rawPt || rawPt[1] === null) continue;
+      const point: Pt = [rawPt[0], rawPt[1]];
+      if (!pointInOrOn(point[0], point[1], slab.pts, 1)) {
+        warnings.push(`Точка нагрузки на слое ${e.layer} (${Math.round(point[0])}; ${Math.round(point[1])}) вне плиты — не учитывается.`);
+        continue;
+      }
+      const gf = pointInfo.gammaF > 0 ? pointInfo.gammaF : 1;
+      pointLoads.push({
+        layer: e.layer,
+        category: pointInfo.category,
+        fDesign: pointInfo.fDesign,
+        gammaF: gf,
+        fNorm: pointInfo.fDesign / gf,
+        point,
+      });
+      continue;
+    }
+    const lineInfo = parseLineLoadLayer(e.layer);
+    if (lineInfo) {
+      if (e.type !== 'LWPOLYLINE' && e.type !== 'POLYLINE') {
+        warnings.push(`Слой ${e.layer}: линейная нагрузка задаётся полилинией LWPOLYLINE.`);
+        continue;
+      }
+      if (e.hasBulge) warnings.push(`Слой ${e.layer}: дуговые сегменты полилинии заменены прямой.`);
+      const { pts, closed } = cleanPolyline(e.pts, e.flags);
+      if (pts.length < 2) {
+        warnings.push(`Слой ${e.layer}: линейная нагрузка пропущена (менее 2 вершин).`);
+        continue;
+      }
+      if (!pts.some((p) => pointInOrOn(p[0], p[1], slab.pts, 1))) {
+        warnings.push(`Линейная нагрузка на слое ${e.layer} находится вне плиты.`);
+      }
+      const gf = lineInfo.gammaF > 0 ? lineInfo.gammaF : 1;
+      lineLoads.push({
+        layer: e.layer,
+        category: lineInfo.category,
+        qDesign: lineInfo.qDesign,
+        gammaF: gf,
+        qNorm: lineInfo.qDesign / gf,
+        pts,
+        closed,
+      });
+    }
+  }
 
   return {
-    model: { slab, netAreaM2, openings, columns, pylons, walls, loads, warnings },
+    model: { slab, netAreaM2, openings, columns, pylons, walls, loads, pointLoads, lineLoads, warnings },
   };
 }

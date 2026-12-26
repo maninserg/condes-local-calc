@@ -8,7 +8,7 @@
  * моменты в тс·м/м.
  */
 
-import type { ParsedSlabDxf, Pt } from './dxf';
+import type { DxfLineLoad, DxfPointLoad, ParsedSlabDxf, Pt } from './dxf';
 import { pointInOrOn } from './dxf';
 import { buildSlabMesh } from './mesh';
 
@@ -24,6 +24,8 @@ export interface FeaOptions {
   readonly meshStepMm: number;
   /** Нагрузка в точке (x, y в мм), тс/м². */
   readonly qAt: (xMm: number, yMm: number) => number;
+  /** Расчётные или нормативные сосредоточенные/линейные нагрузки. */
+  readonly loadMode?: 'design' | 'norm';
 }
 
 export interface FeaCell {
@@ -134,6 +136,8 @@ interface MorleyElement {
   readonly Ke: number[][];
   readonly loadShape: number[];
   readonly area: number;
+  /** Значения функций формы w в точке (мм); null — точка вне элемента. */
+  readonly shapeAt: (xMm: number, yMm: number) => number[] | null;
 }
 
 /** Строит матрицы элемента Морли для треугольника с глобальными нормалями сторон. */
@@ -240,6 +244,27 @@ function buildMorleyElement(
       loadShape[j] = (loadShape[j] ?? 0) + (area / 3) * s;
     }
   }
+  const shapeAt = (xMm: number, yMm: number): number[] | null => {
+    const x = xMm / 1000;
+    const y = yMm / 1000;
+    const denom = orient(p0, p1, p2);
+    if (Math.abs(denom) < 1e-14) return null;
+    const P: Pt = [x, y];
+    const w0 = orient(P, p1, p2) / denom;
+    const w1 = orient(p0, P, p2) / denom;
+    const w2 = orient(p0, p1, P) / denom;
+    if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) return null;
+    const X = (x - cx) / L;
+    const Y = (y - cy) / L;
+    const phi = V(X, Y);
+    const out = new Array<number>(6).fill(0);
+    for (let j = 0; j < 6; j += 1) {
+      let s = 0;
+      for (let k = 0; k < 6; k += 1) s += (phi[k] ?? 0) * (Cinv[k]?.[j] ?? 0);
+      out[j] = s;
+    }
+    return out;
+  };
   return {
     tri,
     localDofs: [tri[0], tri[1], tri[2], edgeDofs[0], edgeDofs[1], edgeDofs[2]],
@@ -247,6 +272,7 @@ function buildMorleyElement(
     Ke,
     loadShape,
     area,
+    shapeAt,
   };
 }
 
@@ -344,11 +370,26 @@ interface MeshSolveOptions {
   readonly qAt: (xMm: number, yMm: number) => number;
   readonly isFixedW: (xMm: number, yMm: number) => boolean;
   readonly mesh: FeaMesh;
+  readonly pointLoads?: readonly DxfPointLoad[];
+  readonly lineLoads?: readonly DxfLineLoad[];
+  readonly loadMode?: 'design' | 'norm';
 }
 
 /** Решает плиту на заданной треугольной сетке элементом Морли. */
 function solveTriangleMesh(opts: MeshSolveOptions): FeaSolution {
-  const { nodesM, triangles, thicknessMm, eMpa, nu, qAt, isFixedW, mesh } = opts;
+  const {
+    nodesM,
+    triangles,
+    thicknessMm,
+    eMpa,
+    nu,
+    qAt,
+    isFixedW,
+    mesh,
+    pointLoads = [],
+    lineLoads = [],
+    loadMode = 'design',
+  } = opts;
   const props = plateProps(eMpa, thicknessMm, nu);
   const nNodes = nodesM.length;
   const nodeFixed = new Uint8Array(nNodes);
@@ -425,6 +466,85 @@ function solveTriangleMesh(opts: MeshSolveOptions): FeaSolution {
       for (let c = 0; c < 6; c += 1) {
         const uCol = dofMap[el.localDofs[c] ?? 0] ?? -1;
         if (uCol >= 0) row.set(uCol, (row.get(uCol) ?? 0) + (el.Ke[r]?.[c] ?? 0));
+      }
+    }
+  }
+  // сосредоточенные и линейные нагрузки: распределение по функциям формы КЭ
+  const vertexExternal = new Float64Array(nNodes);
+  const applyToElement = (el: MorleyElement, shape: readonly number[], forceKN: number): void => {
+    for (let j = 0; j < 6; j += 1) {
+      const f = forceKN * (shape[j] ?? 0);
+      if (f === 0) continue;
+      const gDof = el.localDofs[j] ?? -1;
+      const uRow = dofMap[gDof] ?? -1;
+      if (uRow >= 0) {
+        rhs[uRow] = (rhs[uRow] ?? 0) + f;
+      } else if (j < 3) {
+        const node = el.tri[j] ?? 0;
+        if (nodeFixed[node]) vertexExternal[node] = (vertexExternal[node] ?? 0) + f;
+      }
+    }
+  };
+  const findElement = (xMm: number, yMm: number): { el: MorleyElement; shape: number[] } | null => {
+    for (const el of elements) {
+      const shape = el.shapeAt(xMm, yMm);
+      if (shape) return { el, shape };
+    }
+    return null;
+  };
+  const nearestNodeForce = (xMm: number, yMm: number, forceKN: number): void => {
+    let best = -1;
+    let bestD = Infinity;
+    const xm = xMm / 1000;
+    const ym = yMm / 1000;
+    for (let i = 0; i < nNodes; i += 1) {
+      const p = nodesM[i];
+      if (!p) continue;
+      const dist2 = (p[0] - xm) ** 2 + (p[1] - ym) ** 2;
+      if (dist2 < bestD) {
+        bestD = dist2;
+        best = i;
+      }
+    }
+    if (best < 0) return;
+    if (nodeFixed[best]) {
+      vertexExternal[best] = (vertexExternal[best] ?? 0) + forceKN;
+      return;
+    }
+    const uRow = dofMap[best] ?? -1;
+    if (uRow >= 0) rhs[uRow] = (rhs[uRow] ?? 0) + forceKN;
+  };
+  for (const load of pointLoads) {
+    const value = loadMode === 'norm' ? load.fNorm : load.fDesign;
+    const forceKN = value * TF_TO_KN;
+    if (!(forceKN > 0)) continue;
+    const found = findElement(load.point[0], load.point[1]);
+    if (found) applyToElement(found.el, found.shape, forceKN);
+    else nearestNodeForce(load.point[0], load.point[1], forceKN);
+    totalLoadKN += forceKN;
+  }
+  for (const load of lineLoads) {
+    const value = loadMode === 'norm' ? load.qNorm : load.qDesign;
+    const qKNPerM = value * TF_TO_KN;
+    if (!(qKNPerM > 0)) continue;
+    const pts = load.closed ? [...load.pts, load.pts[0]!] : load.pts;
+    for (let s = 0; s < pts.length - 1; s += 1) {
+      const a = pts[s];
+      const b = pts[s + 1];
+      if (!a || !b) continue;
+      const lenMm = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (lenMm < 1e-6) continue;
+      const pieces = Math.max(1, Math.ceil(lenMm / 250));
+      const dsM = lenMm / pieces / 1000;
+      for (let k = 0; k < pieces; k += 1) {
+        const t = (k + 0.5) / pieces;
+        const xMm = a[0] + (b[0] - a[0]) * t;
+        const yMm = a[1] + (b[1] - a[1]) * t;
+        const found = findElement(xMm, yMm);
+        if (!found) continue;
+        const forceKN = qKNPerM * dsM;
+        applyToElement(found.el, found.shape, forceKN);
+        totalLoadKN += forceKN;
       }
     }
   }
@@ -506,7 +626,7 @@ function solveTriangleMesh(opts: MeshSolveOptions): FeaSolution {
       if (!nodeFixed[node]) continue;
       let fInt = 0;
       for (let c = 0; c < 6; c += 1) fInt += (el.Ke[i]?.[c] ?? 0) * (dLoc[c] ?? 0);
-      const fExt = q * (el.loadShape[i] ?? 0);
+      const fExt = q * (el.loadShape[i] ?? 0) + (vertexExternal[node] ?? 0);
       reactionSum += fInt - fExt;
     }
   });
@@ -576,6 +696,9 @@ export function solveSlabFea(model: ParsedSlabDxf, options: FeaOptions): FeaSolu
     qAt: options.qAt,
     isFixedW,
     mesh,
+    pointLoads: model.pointLoads,
+    lineLoads: model.lineLoads,
+    loadMode: options.loadMode ?? 'design',
   });
 }
 

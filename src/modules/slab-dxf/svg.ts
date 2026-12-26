@@ -312,7 +312,56 @@ export function renderInputDiagram(model: ParsedSlabDxf): string {
       `<circle cx="${X(s.centroid[0]).toFixed(1)}" cy="${Y(s.centroid[1]).toFixed(1)}" r="4.5" fill="#c0392b" stroke="#fff" stroke-width="1"/>`,
     );
   }
-  // подписи нагрузок
+  // линейные нагрузки
+  for (const load of model.lineLoads) {
+    const pts = load.closed ? [...load.pts, load.pts[0]!] : load.pts;
+    const d = `M ${pts.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' L ')}`;
+    parts.push(`<path d="${d}" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>`);
+    parts.push(`<path d="${d}" fill="none" stroke="#7b1fa2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`);
+    // засечки в серединах отрезков
+    for (let i = 0; i < pts.length - 1; i += 1) {
+      const a = pts[i]!;
+      const b = pts[i + 1]!;
+      const x1 = X(a[0]); const y1 = Y(a[1]);
+      const x2 = X(b[0]); const y2 = Y(b[1]);
+      const dx = x2 - x1; const dy = y2 - y1;
+      const len = Math.hypot(dx, dy);
+      if (len < 1) continue;
+      const nx = -dy / len; const ny = dx / len;
+      const px = (x1 + x2) / 2; const py = (y1 + y2) / 2;
+      parts.push(`<line x1="${(px - nx * 6).toFixed(1)}" y1="${(py - ny * 6).toFixed(1)}" x2="${(px + nx * 6).toFixed(1)}" y2="${(py + ny * 6).toFixed(1)}" stroke="#7b1fa2" stroke-width="1.8" stroke-linecap="round"/>`);
+    }
+    const first = pts[0]!;
+    const last = pts[pts.length - 1]!;
+    const mid: Pt = pts.length === 2
+      ? [(first[0] + last[0]) / 2, (first[1] + last[1]) / 2]
+      : [last[0], (first[1] + last[1]) / 2];
+    let lx = X(mid[0]);
+    let ly = Y(mid[1]) - 10;
+    if (pts.length === 2 && Math.abs(last[0] - first[0]) < Math.abs(last[1] - first[1])) {
+      lx += 38;
+      ly += 4;
+    }
+    const cat = `${load.category}: `;
+    const label = `${cat}q = ${load.qDesign.toFixed(2)} тс/м`;
+    parts.push(
+      `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" font-family="Helvetica" font-size="10.5" font-weight="bold" fill="#7b1fa2" stroke="#fff" stroke-width="3" paint-order="stroke">${esc(label)}</text>`,
+    );
+  }
+  // сосредоточенные нагрузки
+  for (const load of model.pointLoads) {
+    const px = X(load.point[0]);
+    const py = Y(load.point[1]);
+    parts.push(`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="6" fill="#fff" stroke="#c2185b" stroke-width="2.4"/>`);
+    parts.push(`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="2" fill="#c2185b"/>`);
+    parts.push(`<line x1="${(px - 9).toFixed(1)}" y1="${py.toFixed(1)}" x2="${(px + 9).toFixed(1)}" y2="${py.toFixed(1)}" stroke="#c2185b" stroke-width="1.6"/>`);
+    parts.push(`<line x1="${px.toFixed(1)}" y1="${(py - 9).toFixed(1)}" x2="${px.toFixed(1)}" y2="${(py + 9).toFixed(1)}" stroke="#c2185b" stroke-width="1.6"/>`);
+    const label = `${load.category}: ${load.fDesign.toFixed(2)} тс`;
+    parts.push(
+      `<text x="${(px + 9).toFixed(1)}" y="${(py + 16).toFixed(1)}" font-family="Helvetica" font-size="10.5" font-weight="bold" fill="#c2185b" stroke="#fff" stroke-width="3" paint-order="stroke">${esc(label)}</text>`,
+    );
+  }
+  // подписи площадных нагрузок
   for (const load of model.loads) {
     const c = load.polygon.centroid;
     const cat = load.category === 'TOTAL' ? '' : `${load.category}: `;
@@ -348,8 +397,22 @@ export function renderInputDiagram(model: ParsedSlabDxf): string {
     const g = load.gammaF !== 1 ? `, γf=${load.gammaF.toFixed(2)}` : '';
     line(`${load.layer}: ${load.qDesign.toFixed(2)} тс/м²${g}`, '#155f9e', 11);
   }
+  const seenPoint = new Set<string>();
+  for (const load of model.pointLoads) {
+    if (seenPoint.has(load.layer)) continue;
+    seenPoint.add(load.layer);
+    const g = load.gammaF !== 1 ? `, γf=${load.gammaF.toFixed(2)}` : '';
+    line(`● ${load.layer}: ${load.fDesign.toFixed(2)} тс${g}`, '#c2185b', 10.5);
+  }
+  const seenLine = new Set<string>();
+  for (const load of model.lineLoads) {
+    if (seenLine.has(load.layer)) continue;
+    seenLine.add(load.layer);
+    const g = load.gammaF !== 1 ? `, γf=${load.gammaF.toFixed(2)}` : '';
+    line(`━ ${load.layer}: ${load.qDesign.toFixed(2)} тс/м${g}`, '#7b1fa2', 10.5);
+  }
   parts.push(
-    `<text x="${padL}" y="${H - 12}" font-family="Helvetica" font-size="10" fill="#64768a">Схема построена по координатам из DXF; красные точки — колонны; оранжевый — пилоны; зелёный — стена; пунктир — области нагрузок</text>`,
+    `<text x="${padL}" y="${H - 12}" font-family="Helvetica" font-size="10" fill="#64768a">Красные точки — колонны; оранжевый — пилоны; зелёный — стена; пунктир — площадные нагрузки; розовые маркеры — сосредоточенные POINT; фиолетовые линии — линейные LWPOLYLINE</text>`,
   );
   parts.push('</svg>');
   return parts.join('');

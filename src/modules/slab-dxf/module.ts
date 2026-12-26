@@ -2,8 +2,8 @@
  * Расчёт плиты перекрытия по DXF: МКЭ на нерегулярной треугольной сетке (элемент Морли) и подбор арматуры по СП 63.
  *
  * Исходные данные — ASCII DXF со слоями SLAB_CONTOUR, SLAB_OPENING,
- * SUP_COLUMN, SUP_PYLON, SUP_WALL, LOAD_AR_P/D/V_<q>-<γf>; в формате также
- * описаны сосредоточенные LOAD_PT_... (POINT) и линейные LOAD_LN_... (LWPOLYLINE)
+ * SUP_COLUMN, SUP_PYLON, SUP_WALL, площадные LOAD_AR_P/D/V_<q>-<γf>,
+ * сосредоточенные LOAD_PT_... (POINT) и линейные LOAD_LN_... (LWPOLYLINE)
  * (см. памятку dxf-memo.html). Расчёт запускается только по кнопке.
  */
 
@@ -166,8 +166,12 @@ function analyse(
     nu: 0.2,
     meshStepMm: meshStep,
     qAt: loadSumAt(model, 'design'),
+    loadMode: 'design',
   });
-  const allGammaOne = model.loads.every((l) => Math.abs(l.gammaF - 1) < 1e-9);
+  const allGammaOne =
+    model.loads.every((l) => Math.abs(l.gammaF - 1) < 1e-9) &&
+    model.pointLoads.every((l) => Math.abs(l.gammaF - 1) < 1e-9) &&
+    model.lineLoads.every((l) => Math.abs(l.gammaF - 1) < 1e-9);
   const normSolution = allGammaOne
     ? designSolution
     : solveSlabFea(model, {
@@ -176,6 +180,7 @@ function analyse(
         nu: 0.2,
         meshStepMm: meshStep,
         qAt: loadSumAt(model, 'norm'),
+        loadMode: 'norm',
       });
   const cells = designSolution.cells.map((c, i) => ({
     ...c,
@@ -210,8 +215,8 @@ export const slabDxf: CalcModule = {
   standard: 'СП 63.13330.2018, п. 8.1.20–8.1.30; СП 20.13330.2016; ГОСТ 34028-2016',
   description:
     'Расчёт плоской железобетонной плиты перекрытия по DXF: контур и отверстия, колонны/пилоны/стены ' +
-    'с обрезкой по контуру, площадные нагрузки LOAD_AR_P/D/V с расчётным значением и γf ' +
-    '(слои сосредоточенных LOAD_PT и линейных LOAD_LN описаны в формате); МКЭ плиты ' +
+    'с обрезкой по контуру, площадные (LOAD_AR), сосредоточенные (LOAD_PT, POINT) и линейные ' +
+    '(LOAD_LN, LWPOLYLINE) нагрузки с расчётным значением и γf; МКЭ плиты ' +
     'на нерегулярной треугольной сетке (элемент Морли) с прогибами (E = 0,2·Eb для плит) и моментами в тс·м/м; подбор арматуры по предельным усилиям или ' +
     'НДМ (Eb = 0,3·Eb) с рекомендуемой сеткой.',
   tolerancePercent: 5,
@@ -289,7 +294,9 @@ export const slabDxf: CalcModule = {
     if (meshAreaErr > 0.005) {
       warnings.push(`Площадь сетки отличается от площади плиты на ${(meshAreaErr * 100).toFixed(2)} % — проверьте контур и отверстия.`);
     }
-    if (model.loads.length === 0) warnings.push('Нагрузки в DXF не заданы — результаты нулевые.');
+    if (model.loads.length === 0 && model.pointLoads.length === 0 && model.lineLoads.length === 0) {
+      warnings.push('Нагрузки в DXF не заданы — результаты нулевые.');
+    }
     const maxBottom = Math.max(design.maxima.asBottomX.valueCm2PerM, design.maxima.asBottomY.valueCm2PerM);
     const maxTop = Math.max(design.maxima.asTopX.valueCm2PerM, design.maxima.asTopY.valueCm2PerM);
     const methodLabel = methodRaw === 'ndm' ? 'НДМ (Eb = 0,3·Eb для плит)' : 'Предельные усилия (СП 63)';
@@ -326,6 +333,65 @@ export const slabDxf: CalcModule = {
       formula: `γf = ${fmtNumber(info.gammaF, 2)}; нормативная ${fmtNumber(info.qDesign / info.gammaF, 3)}; категория ${info.category}; полигонов ${info.count}`,
       digits: 3,
     }));
+
+    const pointLayers = new Map<string, { category: string; fDesign: number; gammaF: number; count: number }>();
+    for (const load of model.pointLoads) {
+      const prev = pointLayers.get(load.layer);
+      if (prev) prev.count += 1;
+      else {
+        pointLayers.set(load.layer, {
+          category: load.category,
+          fDesign: load.fDesign,
+          gammaF: load.gammaF,
+          count: 1,
+        });
+      }
+    }
+    const pointRows: ResultRow[] = [...pointLayers.entries()].map(([layer, info]) => ({
+      label: layer,
+      value: info.fDesign,
+      unit: 'тс',
+      formula: `γf = ${fmtNumber(info.gammaF, 2)}; нормативная ${fmtNumber(info.fDesign / info.gammaF, 3)}; категория ${info.category}; точек ${info.count}; всего N = ${fmtNumber(info.fDesign * info.count, 2)} тс`,
+      digits: 3,
+    }));
+
+    const lineLayers = new Map<string, { category: string; qDesign: number; gammaF: number; count: number; lengthM: number }>();
+    for (const load of model.lineLoads) {
+      const pts = load.closed ? [...load.pts, load.pts[0]!] : load.pts;
+      let lengthMm = 0;
+      for (let i = 0; i < pts.length - 1; i += 1) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        if (a && b) lengthMm += Math.hypot(b[0] - a[0], b[1] - a[1]);
+      }
+      const prev = lineLayers.get(load.layer);
+      if (prev) {
+        prev.count += 1;
+        prev.lengthM += lengthMm / 1000;
+      } else {
+        lineLayers.set(load.layer, {
+          category: load.category,
+          qDesign: load.qDesign,
+          gammaF: load.gammaF,
+          count: 1,
+          lengthM: lengthMm / 1000,
+        });
+      }
+    }
+    const lineRows: ResultRow[] = [...lineLayers.entries()].map(([layer, info]) => ({
+      label: layer,
+      value: info.qDesign,
+      unit: 'тс/м',
+      formula: `γf = ${fmtNumber(info.gammaF, 2)}; нормативная ${fmtNumber(info.qDesign / info.gammaF, 3)}; категория ${info.category}; линий ${info.count}; длина ${fmtNumber(info.lengthM, 2)} м; всего N = ${fmtNumber(info.qDesign * info.lengthM, 2)} тс`,
+      digits: 3,
+    }));
+    const allLoadRows: ResultRow[] = [
+      ...loadRows,
+      ...pointRows,
+      ...lineRows,
+      { label: 'Точечных нагрузок', value: model.pointLoads.length, unit: 'шт.', digits: 0 },
+      { label: 'Линейных нагрузок', value: model.lineLoads.length, unit: 'шт.', digits: 0 },
+    ];
 
     const groups: ResultGroup[] = [
       {
@@ -373,7 +439,10 @@ export const slabDxf: CalcModule = {
       },
       {
         title: 'Нагрузки из DXF',
-        rows: loadRows.length > 0 ? loadRows : [{ label: 'Нагрузки не заданы', value: '—' }],
+        rows:
+          model.loads.length + model.pointLoads.length + model.lineLoads.length > 0
+            ? allLoadRows
+            : [{ label: 'Нагрузки не заданы', value: '—' }],
       },
       {
         title: 'МКЭ (треугольная сетка, элемент Морли)',
@@ -421,7 +490,8 @@ export const slabDxf: CalcModule = {
       ],
       notes: [
         'Слои DXF: SLAB_CONTOUR — контур плиты; SLAB_OPENING — отверстия; SUP_COLUMN — колонны (точечная опора); SUP_PYLON — пилоны и SUP_WALL — стены (площадные опоры, обрезаются контуром плиты).',
-        'Нагрузки площадные: LOAD_AR_P/D/V_<qрасч>-<γf> — тс/м² (замкнутые LWPOLYLINE); расчётное значение уже включает γf; нормативное — q/γf. Старые имена LOAD_P/D/V и LOAD_<q> поддерживаются как алиасы. Слои LOAD_PT_... (точки POINT, тс) и LOAD_LN_... (полилинии LWPOLYLINE, тс/м) заданы в шаблоне и памятке, но в расчёте МКЭ пока не учитываются.',
+        'Нагрузки: площадные LOAD_AR_P/D/V_<qрасч>-<γf> — тс/м² (замкнутые LWPOLYLINE); сосредоточенные LOAD_PT_P/D/V_<F>-<γf> — тс (POINT); линейные LOAD_LN_P/D/V_<q>-<γf> — тс/м (LWPOLYLINE). Расчётное значение уже включает γf; нормативное — значение/γf; старые имена LOAD_P/D/V и LOAD_<q> — алиасы.',
+        'Сосредоточенные и линейные нагрузки раскладываются по функциям формы элемента Морли (линейная — интегрированием по отрезкам шагом 250 мм); точки и линии вне плиты не учитываются.',
         'МКЭ: нерегулярная треугольная сетка Делоне (точки на границах плиты, отверстий, опор и нагрузок) с ограничением максимального размера элемента; тонкая плита Кирхгофа, 3-узловой элемент Морли (w в вершинах и нормальный поворот на серединах сторон). Для плит E = 0,2·Eb (прогибы), Eb = 0,3·Eb (НДМ).',
         'Колонны — точечная связь w = 0 в центре тяжести; пилоны и стены — w = 0 в узлах внутри их контура, попавших на плиту; отверстия и свободный край — свободный край.',
         'Подбор арматуры: полоса 1000 мм, h, a (нижняя) и a’ (верхняя) из исходных данных; h0 = h − a для нижней арматуры и h0 = h − a’ для верхней; отдельно по X и Y снизу (M > 0) и сверху (M < 0); метод предельных усилий (СП 63, п. 3.2.5–3.2.8) или НДМ; крутящий момент Mxy не учитывается; конструктивный минимум 0,1% b·h0.',
