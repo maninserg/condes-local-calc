@@ -88,9 +88,13 @@ describe('парсер DXF и слои нагрузок', () => {
       'LOAD_LN_P_1.0-1.0',
       'LOAD_LN_D_1.0-1.0',
       'LOAD_LN_V_1.0-1.0',
+      'LOAD_PT_P_2.0-1.2',
+      'LOAD_LN_P_0.8-1.1',
     ]) {
       expect(DXF).toContain(layer);
     }
+    expect((DXF.match(/\r\nPOINT\r\n/g) ?? []).length).toBe(3);
+    expect((DXF.match(/\r\nLOAD_LN_P_1\.0-1\.0\r\n/g) ?? []).length).toBe(3);
     expect(DXF).not.toContain('\r\nLOAD_0.5\r\n');
     expect(DXF).not.toContain('\r\nLOAD_1.5\r\n');
   });
