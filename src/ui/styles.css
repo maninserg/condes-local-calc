@@ -1042,10 +1042,18 @@ a {
   background: #fff;
 }
 
+.main:has(.calc-page[data-module-id="building-3d"]) {
+  max-width: 1560px;
+}
+
+.calc-page[data-module-id="building-3d"] .calc-layout {
+  grid-template-columns: minmax(260px, 300px) minmax(0, 1fr);
+}
+
 .building-viewer__canvas-wrap {
   position: relative;
   width: 100%;
-  height: clamp(560px, 72vh, 900px);
+  height: clamp(720px, 86vh, 1200px);
   border-radius: 8px;
   overflow: hidden;
   background: #eef4f9;
@@ -1142,7 +1150,7 @@ a {
 
 @media (max-width: 900px) {
   .building-viewer__canvas-wrap {
-    height: clamp(380px, 62vh, 560px);
+    height: clamp(460px, 70vh, 700px);
   }
   .building-viewer__controls-grid {
     grid-template-columns: 1fr;
