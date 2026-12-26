@@ -1,6 +1,7 @@
 /**
  * Интерактивный 3D-просмотр здания на Canvas 2D:
- * орбитальное вращение мышью, масштаб колесом,
+ * орбитальное вращение ЛКМ, перетаскивание вида ПКМ/Shift+ЛКМ,
+ * панорамирование (приближение/удаление) колесом,
  * переключатели типов конструкций и этажей.
  */
 
@@ -183,7 +184,7 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
     ctx.fillStyle = 'rgba(20,42,64,0.65)';
     ctx.font = '12px Helvetica Neue, Helvetica, Arial, sans-serif';
     ctx.fillText(
-      'ЛКМ — вращение, ПКМ или Shift+ЛКМ — перенос, колесо — масштаб, двойной клик — сброс',
+      'ЛКМ — вращение · ПКМ или Shift+ЛКМ — перетаскивание вида · колесо — панорамирование (вперёд-назад) · 2× клик — сброс',
       14,
       cssH - 14,
     );
@@ -312,9 +313,19 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
   const onContextMenu = (e: MouseEvent): void => e.preventDefault();
   const onWheel = (e: WheelEvent): void => {
     e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const nextZoom = Math.max(0.2, Math.min(8, camera.zoom * Math.exp(-e.deltaY * 0.001)));
+    const k = nextZoom / camera.zoom;
+    // панорамирование вперёд-назад: точка под курсором остаётся на месте
+    const cx = rect.width / 2;
+    const cy = rect.height / 2;
     camera = {
       ...camera,
-      zoom: Math.max(0.2, Math.min(8, camera.zoom * Math.exp(-e.deltaY * 0.001))),
+      zoom: nextZoom,
+      panX: mx - cx - (mx - cx - camera.panX) * k,
+      panY: my - cy - (my - cy - camera.panY) * k,
     };
     render();
   };
