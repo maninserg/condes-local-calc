@@ -11,7 +11,13 @@ interface Camera {
   readonly yaw: number;
   readonly pitch: number;
   readonly zoom: number;
+  /** Смещение изображения по горизонтали, px экрана. */
+  readonly panX: number;
+  /** Смещение изображения по вертикали, px экрана. */
+  readonly panY: number;
 }
+
+const DEFAULT_CAMERA: Camera = { yaw: -0.75, pitch: 0.42, zoom: 1, panX: 0, panY: 0 };
 
 function fmt(v: number, digits = 2): string {
   return v.toFixed(digits).replace('.', ',');
@@ -65,7 +71,7 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
 
   const visibleCategories = new Set<BuildingCategory>(scene.categories.map((c) => c.id));
   const visibleFloors = new Set<number>(scene.floors.map((f) => f.floor));
-  let camera: Camera = { yaw: -0.75, pitch: 0.42, zoom: 1 };
+  let camera: Camera = { ...DEFAULT_CAMERA };
 
   const render = (): void => {
     const rect = canvasWrap.getBoundingClientRect();
@@ -105,8 +111,8 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
     const worldUp: Vec3 = { x: 0, y: 0, z: 1 };
     const right = norm(cross(worldUp, dir));
     const up = norm(cross(dir, right));
-    const cx = cssW / 2;
-    const cyScreen = cssH / 2;
+    const cx = cssW / 2 + camera.panX;
+    const cyScreen = cssH / 2 + camera.panY;
 
     const project = (p: Vec3): [number, number, number] => {
       const rel: Vec3 = { x: p.x - center.x, y: p.y - center.y, z: p.z - center.z };
@@ -176,7 +182,11 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
 
     ctx.fillStyle = 'rgba(20,42,64,0.65)';
     ctx.font = '12px Helvetica Neue, Helvetica, Arial, sans-serif';
-    ctx.fillText('Тяните мышью — вращение, колесо — масштаб, двойной клик — сброс', 14, cssH - 14);
+    ctx.fillText(
+      'ЛКМ — вращение, ПКМ или Shift+ЛКМ — перенос, колесо — масштаб, двойной клик — сброс',
+      14,
+      cssH - 14,
+    );
   };
 
   const makeSection = (title: string, content: HTMLElement): HTMLElement => {
@@ -245,7 +255,7 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
     for (const input of controls.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
       input.checked = true;
     }
-    camera = { ...camera, zoom: 1 };
+    camera = { ...camera, zoom: 1, panX: 0, panY: 0 };
     render();
   });
   const resetBtn = document.createElement('button');
@@ -253,7 +263,7 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
   resetBtn.className = 'button button--ghost';
   resetBtn.textContent = 'Сбросить вид';
   resetBtn.addEventListener('click', () => {
-    camera = { yaw: -0.75, pitch: 0.42, zoom: 1 };
+    camera = { ...DEFAULT_CAMERA };
     render();
   });
   buttons.append(allBtn, resetBtn);
@@ -269,27 +279,37 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
   root.append(canvasWrap, controls);
   host.prepend(root);
 
-  let drag: { x: number; y: number } | null = null;
+  let drag: { x: number; y: number; mode: 'rotate' | 'pan' } | null = null;
   const onDown = (e: PointerEvent): void => {
-    drag = { x: e.clientX, y: e.clientY };
+    if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
+    e.preventDefault();
+    const mode: 'rotate' | 'pan' = e.button === 0 && !e.shiftKey ? 'rotate' : 'pan';
+    drag = { x: e.clientX, y: e.clientY, mode };
+    canvas.style.cursor = mode === 'pan' ? 'move' : 'grabbing';
     canvas.setPointerCapture(e.pointerId);
   };
   const onMove = (e: PointerEvent): void => {
     if (!drag) return;
     const dx = e.clientX - drag.x;
     const dy = e.clientY - drag.y;
-    drag = { x: e.clientX, y: e.clientY };
-    camera = {
-      ...camera,
-      yaw: camera.yaw - dx * 0.008,
-      pitch: Math.max(-1.45, Math.min(1.45, camera.pitch + dy * 0.006)),
-    };
+    drag = { x: e.clientX, y: e.clientY, mode: drag.mode };
+    if (drag.mode === 'pan') {
+      camera = { ...camera, panX: camera.panX + dx, panY: camera.panY + dy };
+    } else {
+      camera = {
+        ...camera,
+        yaw: camera.yaw - dx * 0.008,
+        pitch: Math.max(-1.45, Math.min(1.45, camera.pitch + dy * 0.006)),
+      };
+    }
     render();
   };
   const onUp = (e: PointerEvent): void => {
     drag = null;
+    canvas.style.cursor = '';
     try { canvas.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
   };
+  const onContextMenu = (e: MouseEvent): void => e.preventDefault();
   const onWheel = (e: WheelEvent): void => {
     e.preventDefault();
     camera = {
@@ -299,13 +319,14 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
     render();
   };
   const onDbl = (): void => {
-    camera = { yaw: -0.75, pitch: 0.42, zoom: 1 };
+    camera = { ...DEFAULT_CAMERA };
     render();
   };
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onUp);
+  canvas.addEventListener('contextmenu', onContextMenu);
   canvas.addEventListener('wheel', onWheel, { passive: false });
   canvas.addEventListener('dblclick', onDbl);
 
@@ -322,6 +343,7 @@ export function mountBuildingViewer(host: HTMLElement, scene: BuildingScene): ()
     canvas.removeEventListener('pointermove', onMove);
     canvas.removeEventListener('pointerup', onUp);
     canvas.removeEventListener('pointercancel', onUp);
+    canvas.removeEventListener('contextmenu', onContextMenu);
     canvas.removeEventListener('wheel', onWheel);
     canvas.removeEventListener('dblclick', onDbl);
     root.remove();
