@@ -62,7 +62,8 @@ export function validateValue(def: ParamDef, raw: ParamValue): ValidationIssue |
         ? { paramId: def.id, message: `«${def.label}»: поле не может быть пустым` }
         : null;
     }
-    case 'file': {
+    case 'file':
+    case 'zip': {
       return String(raw).trim() === ''
         ? { paramId: def.id, message: `«${def.label}»: загрузите файл` }
         : null;

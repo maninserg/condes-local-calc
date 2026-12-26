@@ -7,6 +7,7 @@
 
 import { parseNumber } from '../core/format';
 import type { LayerValue, ParamDef, ParamValue, ParamValues } from '../core/types';
+import { extractZip } from '../core/zip';
 
 /** Управление одним полем ввода. */
 export interface FieldControl {
@@ -60,7 +61,7 @@ export function createField(def: ParamDef, initial?: ParamValue, idPrefix = ''):
   }
 
   const value = initial ?? def.default;
-  const file = def.kind === 'file' ? buildFileControl(value) : null;
+  const file = def.kind === 'file' || def.kind === 'zip' ? buildFileControl(value, def.kind === 'zip') : null;
   const layers =
     def.kind === 'layers'
       ? buildLayersControl(Array.isArray(value) ? value : [])
@@ -234,10 +235,11 @@ interface FileControl {
 }
 
 /**
- * Поле загрузки файла с кнопкой перехода на памятку по созданию DXF.
- * @param initial начальное содержимое (текст файла)
+ * Поле загрузки файла или ZIP-архива с DXF.
+ * @param initial начальное содержимое (текст или JSON распакованных файлов)
+ * @param isZip true — загружать ZIP и распаковывать DXF в браузере
  */
-function buildFileControl(initial: ParamValue): FileControl {
+function buildFileControl(initial: ParamValue, isZip = false): FileControl {
   const element = document.createElement('div');
   element.className = 'file-field';
   const row = document.createElement('div');
@@ -245,15 +247,18 @@ function buildFileControl(initial: ParamValue): FileControl {
 
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.dxf,.DXF,.txt';
+  input.accept = isZip ? '.zip,.ZIP' : '.dxf,.DXF,.txt';
   input.className = 'field__control file-field__input';
 
-  const memo = document.createElement('a');
-  memo.className = 'button button--ghost file-field__memo';
-  memo.href = './dxf-memo.html?v=11';
-  memo.target = '_blank';
-  memo.rel = 'noopener';
-  memo.textContent = 'Памятка по созданию DXF';
+  let memo: HTMLAnchorElement | null = null;
+  if (!isZip) {
+    memo = document.createElement('a');
+    memo.className = 'button button--ghost file-field__memo';
+    memo.href = './dxf-memo.html?v=11';
+    memo.target = '_blank';
+    memo.rel = 'noopener';
+    memo.textContent = 'Памятка по созданию DXF';
+  }
 
   const status = document.createElement('span');
   status.className = 'field__hint file-field__name';
@@ -268,6 +273,28 @@ function buildFileControl(initial: ParamValue): FileControl {
   input.addEventListener('change', () => {
     const file = input.files?.[0];
     if (!file) return;
+    if (isZip) {
+      status.textContent = 'Распаковка архива…';
+      void file
+        .arrayBuffer()
+        .then((buffer) => extractZip(buffer))
+        .then((entries) => {
+          const dxfs = entries
+            .filter((entry) => /\.dxf$/i.test(entry.name))
+            .map((entry) => ({
+              name: entry.name.split(/[\\/]/).pop() ?? entry.name,
+              text: new TextDecoder('utf-8').decode(entry.data),
+            }));
+          content = JSON.stringify(dxfs);
+          status.textContent = `${file.name} — DXF: ${dxfs.length}`;
+          element.dispatchEvent(new Event('input', { bubbles: true }));
+          element.dispatchEvent(new Event('change', { bubbles: true }));
+        })
+        .catch((error: unknown) => {
+          status.textContent = `Ошибка архива: ${error instanceof Error ? error.message : String(error)}`;
+        });
+      return;
+    }
     status.textContent = 'Чтение файла…';
     const reader = new FileReader();
     reader.onload = () => {
@@ -282,7 +309,8 @@ function buildFileControl(initial: ParamValue): FileControl {
     reader.readAsText(file);
   });
 
-  row.append(input, memo);
+  if (memo) row.append(input, memo);
+  else row.append(input);
   element.append(row, status);
 
   return {

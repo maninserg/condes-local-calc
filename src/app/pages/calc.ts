@@ -247,8 +247,11 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
   let lastValues: ParamValues | null = null;
   let extraFigures: readonly ResultFigure[] = [];
   const checkResults = new Map<string, ExtraCheckResult>();
+  let cleanupMount: (() => void) | null = null;
 
   const resetExtra = (): void => {
+    cleanupMount?.();
+    cleanupMount = null;
     lastResult = null;
     lastValues = null;
     extraFigures = [];
@@ -273,7 +276,14 @@ export function renderCalcPage(options: CalcPageOptions): HTMLElement {
       if (result.groups) groups.push(...result.groups);
       if (result.warnings) warnings.push(...result.warnings);
     }
-    host.replaceChildren(renderResults({ ...lastResult, figures, groups, warnings }, { skipTop: true }));
+    const combined: CalcResult = { ...lastResult, figures, groups, warnings };
+    cleanupMount?.();
+    cleanupMount = null;
+    host.replaceChildren(renderResults(combined, { skipTop: true }));
+    if (module.mountResult && lastValues) {
+      const cleanup = module.mountResult(host, lastValues, combined);
+      if (typeof cleanup === 'function') cleanupMount = cleanup;
+    }
   };
 
   const setStatus = (text: string, busy: boolean): void => {

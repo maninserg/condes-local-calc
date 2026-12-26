@@ -26,7 +26,7 @@ export type ParamValue = number | string | readonly LayerValue[];
 export type ParamValues = Record<ParamId, ParamValue>;
 
 /** Вид поля ввода. */
-export type ParamKind = 'number' | 'select' | 'text' | 'layers' | 'file';
+export type ParamKind = 'number' | 'select' | 'text' | 'layers' | 'file' | 'zip';
 
 /** Один вариант в выпадающем списке. */
 export interface ParamOption {
@@ -197,6 +197,12 @@ export interface CalcModule {
 
   /** Строит результаты по включённому чекбоксу (вызывается из страницы расчёта). */
   extraCheck?(values: ParamValues, checkId: string): ExtraCheckResult;
+
+  /**
+   * Монтирует интерактивное представление результата (например, 3D-просмотр)
+   * в панель результатов. Возвращает функцию очистки.
+   */
+  mountResult?(host: HTMLElement, values: ParamValues, result: CalcResult): void | (() => void);
 
   /**
    * Строит дополнительные рисунки по значениям основного расчёта и блока `extra`.

@@ -11,6 +11,7 @@ import { SECTIONS } from '../core/sections';
 import type { CalcModule } from '../core/types';
 import { anchorage } from './anchorage/module';
 import { beamForces } from './beam-forces/module';
+import { building3d } from './building-3d/module';
 import { ndmBending } from './ndm-bending/module';
 import { ndmSelection } from './ndm-selection/module';
 import { deflection } from './deflection/module';
@@ -25,7 +26,7 @@ import { rebarSmear } from './rebar-smear/module';
  * Модули расчётов сайта.
  * Порядок массива — порядок вывода внутри раздела.
  */
-export const MODULES: readonly CalcModule[] = [rebarSmear, anchorage, ndmBending, ndmSelection, shear, shearSelection, deflection, slabDxf, supportN, beamForces, floorLoads];
+export const MODULES: readonly CalcModule[] = [rebarSmear, anchorage, ndmBending, ndmSelection, shear, shearSelection, deflection, slabDxf, supportN, beamForces, building3d, floorLoads];
 
 /**
  * Создаёт реестр с разделами и зарегистрированными модулями.

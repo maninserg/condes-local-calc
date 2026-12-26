@@ -32,7 +32,7 @@ describe('createRegistry', () => {
       'slab-dxf',
       'support-n',
     ]);
-    expect(registry.modulesOf('sm').map((module) => module.id)).toEqual(['beam-forces']);
+    expect(registry.modulesOf('sm').map((module) => module.id)).toEqual(['beam-forces', 'building-3d']);
     expect(registry.modulesOf('steel')).toEqual([]);
     expect(registry.modulesOf('foundation')).toEqual([]);
     expect(registry.modulesOf('loads').map((module) => module.id)).toEqual(['floor-loads']);
@@ -63,7 +63,7 @@ describe('createRegistry', () => {
 
 describe('MODULES', () => {
   it('содержит модуль размазывания арматуры', () => {
-    expect(MODULES.map((module) => module.id)).toEqual(['rebar-smear', 'anchorage', 'ndm-bending', 'ndm-selection', 'shear', 'shear-selection', 'deflection', 'slab-dxf', 'support-n', 'beam-forces', 'floor-loads']);
+    expect(MODULES.map((module) => module.id)).toEqual(['rebar-smear', 'anchorage', 'ndm-bending', 'ndm-selection', 'shear', 'shear-selection', 'deflection', 'slab-dxf', 'support-n', 'beam-forces', 'building-3d', 'floor-loads']);
   });
 
   it('у каждого модуля есть раздел из оглавления', () => {
