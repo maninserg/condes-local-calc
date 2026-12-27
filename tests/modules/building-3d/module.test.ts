@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { building3d } from '../../../src/modules/building-3d/module';
 import { buildBuildingScene } from '../../../src/modules/building-3d/model';
-import { parseBuildingFiles, parseFloorFileName, parseFloorDxf } from '../../../src/modules/building-3d/parse';
+import { parseArchiveJson, parseBuildingFiles, parseFloorFileName, parseFloorDxf } from '../../../src/modules/building-3d/parse';
 
 function poly(layer: string, pts: [number, number][], closed = false): string {
   const out = [
@@ -104,5 +104,28 @@ describe('3D-модель здания по поэтажным DXF', () => {
     const parsed = parseFloorDxf({ name: 'bad.dxf', text: TOP_FLOOR });
     expect(parsed.floor).toBeUndefined();
     expect(parsed.warning).toContain('F<этаж>_H<высота>.dxf');
+  });
+
+  it('разбирает JSON распакованных файлов этажей', () => {
+    expect(parseArchiveJson('')).toEqual([]);
+    expect(parseArchiveJson('   ')).toEqual([]);
+    expect(parseArchiveJson('{"name":"F01_H3000.dxf","text":"DXF"}')).toEqual([]);
+    expect(
+      parseArchiveJson(
+        JSON.stringify([
+          { name: 'F-1_H3500.dxf', text: LOWER_FLOOR, extra: 1 },
+          { name: 1, text: 'bad-name' },
+          { name: 'bad-text', text: 2 },
+          null,
+          'строка',
+          { name: 'README.txt', text: 'ignored' },
+        ]),
+      ),
+    ).toEqual([
+      { name: 'F-1_H3500.dxf', text: LOWER_FLOOR },
+      { name: 'README.txt', text: 'ignored' },
+    ]);
+    expect(() => parseArchiveJson('[{')).toThrow();
+    expect(() => parseArchiveJson('[null, {"name":"F01_H3000.dxf","text":"DXF"}]')).not.toThrow();
   });
 });
