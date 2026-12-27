@@ -49,6 +49,31 @@ describe('validateValue', () => {
     expect(validateValue(numberParam, '')?.message).toContain('введите число');
   });
 
+  it('фиксирует таблицу границ прямого validateValue', () => {
+    const NBSP = '\u00A0';
+    const cases: [string, boolean][] = [
+      ['123.5', true],
+      ['123,5', true],
+      ['1 234,5', false],
+      [`1${NBSP}234,5`, false],
+      ['', false],
+      ['   ', false],
+      [NBSP, false],
+      ['1,2,3', false],
+      ['1.2.3', false],
+      ['Infinity', false],
+      ['-Infinity', false],
+    ];
+    for (const [input, valid] of cases) {
+      const issue = validateValue(numberParam, input);
+      if (valid) {
+        expect(issue, `validateValue(${JSON.stringify(input)})`).toBeNull();
+      } else {
+        expect(issue?.message, `validateValue(${JSON.stringify(input)})`).toContain('введите число');
+      }
+    }
+  });
+
   it('проверяет значение списка по вариантам', () => {
     expect(validateValue(selectParam, 'B25')).toBeNull();
     expect(validateValue(selectParam, 'B99')?.message).toContain('выберите значение');

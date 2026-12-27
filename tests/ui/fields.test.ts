@@ -60,6 +60,26 @@ describe('createField', () => {
     expect(field.read()).toBe(120);
   });
 
+  it('фиксирует таблицу разбора числа при чтении формы', () => {
+    const NBSP = '\u00A0';
+    const field = createField(numberParam);
+    const input = field.element.querySelector<HTMLInputElement>('input');
+    if (!input) throw new Error('нет ввода');
+    const cases: [string, number | string][] = [
+      ['123.5', 123.5],
+      ['123,5', 123.5],
+      ['1 234,5', 1234.5],
+      [`1${NBSP}234,5`, 1234.5],
+      ['', ''],
+      ['1,2,3', '1,2,3'],
+      ['Infinity', 'Infinity'],
+    ];
+    for (const [raw, expected] of cases) {
+      input.value = raw;
+      expect(field.read(), `read(${JSON.stringify(raw)})`).toBe(expected);
+    }
+  });
+
   it('показывает и снимает ошибку', () => {
     const field = createField(numberParam);
     const wrapper = field.element;

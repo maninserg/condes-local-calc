@@ -62,6 +62,25 @@ describe('parseNumber', () => {
     expect(parseNumber('abc')).toBeNull();
     expect(parseNumber('-')).toBeNull();
   });
+
+  it('фиксирует таблицу границ разбора числа', () => {
+    const cases: [string, number | null][] = [
+      ['123.5', 123.5],
+      ['123,5', 123.5],
+      ['1 234,5', 1234.5],
+      [`1${NBSP}234,5`, 1234.5],
+      ['', null],
+      ['   ', null],
+      [NBSP, null],
+      ['1,2,3', null],
+      ['1.2.3', null],
+      ['Infinity', null],
+      ['-Infinity', null],
+    ];
+    for (const [input, expected] of cases) {
+      expect(parseNumber(input), `parseNumber(${JSON.stringify(input)})`).toBe(expected);
+    }
+  });
 });
 
 describe('fmtDate и fmtDateTime', () => {
